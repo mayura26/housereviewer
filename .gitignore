@@ -10,3 +10,4 @@ housereviwer.exe
 .DS_Store
 coverage.out
 frontend/node_modules/
+*.exe*
