@@ -171,10 +171,69 @@ textarea { min-height: 140px; resize: vertical; }
 
 .dossier { padding: 18px; }
 .dossier-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
+.dossier > .row { margin: 16px 0 0; }
+.dossier > .notice { margin-top: 14px; }
 .flags-panel { margin: 16px 0; padding: 14px; border: 1px dashed var(--line); }
 .flag-list { margin: 8px 0 0; padding: 0; list-style: none; }
 .flag-list li { padding: 8px 0; border-top: 1px solid var(--line); }
 .flag-list strong { display: block; }
+.dossier-card-body .flag-list li:first-child { border-top: 0; }
+.dossier-card-body h3 { margin: 14px 0 4px; font-size: 1.05rem; }
+.dossier-card-body h3:first-of-type { margin-top: 8px; }
+
+.dossier-card {
+  margin-top: 10px;
+  background: rgba(255, 250, 243, 0.82);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 24px rgba(48, 32, 18, 0.08);
+}
+.dossier-card summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+.dossier-card summary::-webkit-details-marker { display: none; }
+.dossier-card summary::marker { content: ""; }
+.dossier-card-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.dossier-card-title {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-size: 1.2rem;
+  line-height: 1.15;
+}
+.dossier-card-status {
+  color: var(--ink-soft);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+}
+.dossier-card summary::after {
+  content: "+";
+  flex: 0 0 auto;
+  color: var(--copper-deep);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1.45rem;
+  line-height: 1;
+}
+.dossier-card[open] summary::after { content: "–"; }
+.dossier-card summary:focus-visible {
+  outline: 2px solid var(--copper);
+  outline-offset: -2px;
+}
+.dossier-card-body { padding: 0 16px 16px; }
+.dossier-card-body .metrics { margin-bottom: 12px; }
+.dossier-card-body textarea { margin-top: 8px; }
+.dossier-card-body .btn { margin-top: 10px; }
 
 .section { margin-top: 22px; }
 .section h2 { margin-bottom: 8px; }
@@ -222,6 +281,10 @@ textarea { min-height: 140px; resize: vertical; }
 @keyframes rise {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dossier-card[open] .dossier-card-body { animation: rise 0.22s ease both; }
 }
 
 @media (min-width: 900px) {

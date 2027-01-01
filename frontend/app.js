@@ -49,6 +49,36 @@ function chips(rental) {
   return bits.join("");
 }
 
+function sectionSlug(name) {
+  return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "section";
+}
+
+function flagsSummary(unmet, missing) {
+  return `${unmet.length} unmet · ${missing.length} missing`;
+}
+
+function metricsSummary(metrics) {
+  const list = metrics || [];
+  const filled = list.filter((m) => String(m.value || "").trim()).length;
+  return `${filled} of ${list.length} filled`;
+}
+
+function notesSummary(rental) {
+  const bits = [];
+  if (rental.inspectionBooked) bits.push("booked");
+  if (rental.inspectionDate) bits.push("dated");
+  if (String(rental.notes || "").trim()) bits.push("has notes");
+  return bits.join(" · ") || "Empty";
+}
+
+function checklistSummary(items) {
+  const unknown = items.filter((item) => item.status !== "PASS" && item.status !== "FAIL").length;
+  const fail = items.filter((item) => item.status === "FAIL").length;
+  const bits = [unknown ? `${unknown} unknown` : "All checked"];
+  if (fail) bits.push(`${fail} fail`);
+  return bits.join(" · ");
+}
+
 class HrApp extends HTMLElement {
   constructor() {
     super();
@@ -63,6 +93,7 @@ class HrApp extends HTMLElement {
       compareIds: [],
       chatMessages: [],
       chatDraft: "",
+      openDossierSections: [],
     };
   }
 
@@ -95,7 +126,24 @@ class HrApp extends HTMLElement {
     this.state.selectedId = id;
     this.state.detail = await api.rental(id);
     this.state.view = "dossier";
+    this.state.openDossierSections = [];
     this.render();
+  }
+
+  isDossierSectionOpen(id) {
+    return (this.state.openDossierSections || []).includes(id);
+  }
+
+  dossierCard(id, title, summary, body) {
+    return `<details class="dossier-card" data-section="${id}"${this.isDossierSectionOpen(id) ? " open" : ""}>
+      <summary>
+        <span class="dossier-card-copy">
+          <span class="dossier-card-title">${title}</span>
+          <span class="dossier-card-status">${summary}</span>
+        </span>
+      </summary>
+      <div class="dossier-card-body">${body}</div>
+    </details>`;
   }
 
   async setInspectionBooked(booked) {
@@ -214,9 +262,11 @@ class HrApp extends HTMLElement {
       sections[item.section] ||= [];
       sections[item.section].push(item);
     }
-    const checklist = Object.entries(sections).map(([section, items]) => `<section class="section">
-      <h2>${section}</h2>
-      ${items.map((item) => `<div class="check-row">
+    const checklist = Object.entries(sections).map(([section, items]) => this.dossierCard(
+      `checklist-${sectionSlug(section)}`,
+      escapeHTML(section),
+      checklistSummary(items),
+      items.map((item) => `<div class="check-row">
         <div>
           <strong>${item.label}</strong>
           <div class="meta">${item.note || (item.inspectionOnly ? "Verify at inspection" : "From listing if stated")}</div>
@@ -224,8 +274,8 @@ class HrApp extends HTMLElement {
         <div class="status-btns">
           ${["PASS", "FAIL", "UNKNOWN"].map((st) => `<button class="status-btn ${st.toLowerCase()} ${item.status === st ? "active" : ""}" data-key="${item.key}" data-status="${st}">${st[0]}</button>`).join("")}
         </div>
-      </div>`).join("")}
-    </section>`).join("");
+      </div>`).join(""),
+    )).join("");
 
     const pasteBox = r.scrapeStatus === "blocked" ? `<form id="paste-form" class="notice grid">
       <strong>The listing page could not be read automatically.</strong>
@@ -245,25 +295,23 @@ class HrApp extends HTMLElement {
         ${stamp(r.score, r.scoreProvisional)}
       </div>
       ${pasteBox}
-      <section class="flags-panel">
+      ${this.dossierCard("flags", "Flags", flagsSummary(unmet, missing), `
         <div class="kicker">Flags before any recommendation</div>
         <h3>Unmet requirements</h3>
         ${unmet.length ? `<ul class="flag-list">${unmet.map((f) => `<li><strong>${f.label}</strong>${f.reason}</li>`).join("")}</ul>` : `<p>No confirmed unmet hard requirements.</p>`}
         <h3>Missing information</h3>
         ${missing.length ? `<ul class="flag-list">${missing.map((f) => `<li><strong>${f.label}</strong>${f.reason}</li>`).join("")}</ul>` : `<p>No missing information flagged.</p>`}
-      </section>
+      `)}
       <div class="row">
         <button class="btn copper" id="process-one">Process score</button>
         <a class="btn secondary" href="${r.url}" target="_blank" rel="noreferrer">Open listing</a>
       </div>
       ${r.recommendation ? `<p class="notice">${r.recommendation}</p>` : ""}
-      <section class="section">
-        <h2>Key metrics</h2>
+      ${this.dossierCard("metrics", "Key metrics", metricsSummary(detail.metrics), `
         <div class="metrics">${(detail.metrics || []).map((m) => `<label class="metric">${m.label}<input data-metric="${m.key}" value="${m.value || ""}" /><small>${m.ideal || ""}</small></label>`).join("")}</div>
         <button class="btn secondary" id="save-metrics">Save metrics</button>
-      </section>
-      <section class="section">
-        <h2>Inspection notes</h2>
+      `)}
+      ${this.dossierCard("notes", "Inspection notes", notesSummary(r), `
         <div class="booked-toggle">
           <span class="kicker">Inspection booked</span>
           <div class="status-btns">
@@ -274,7 +322,7 @@ class HrApp extends HTMLElement {
         <input id="inspection-date" type="date" value="${r.inspectionDate || ""}" />
         <textarea id="notes">${r.notes || ""}</textarea>
         <button class="btn secondary" id="save-notes">Save notes</button>
-      </section>
+      `)}
       ${checklist}
     </article>`;
   }
@@ -342,6 +390,7 @@ class HrApp extends HTMLElement {
         const detail = await api.create(fd.get("url"), fd.get("pastedText"));
         this.state.selectedId = detail.rental.id;
         this.state.detail = detail;
+        this.state.openDossierSections = [];
         await this.refresh();
         this.state.view = "dossier";
       } catch (err) {
@@ -381,6 +430,15 @@ class HrApp extends HTMLElement {
     });
     this.querySelector("#booked-on")?.addEventListener("click", () => this.setInspectionBooked(true));
     this.querySelector("#booked-off")?.addEventListener("click", () => this.setInspectionBooked(false));
+    this.querySelectorAll("details.dossier-card").forEach((card) => {
+      const id = card.dataset.section;
+      card.open = this.isDossierSectionOpen(id);
+      card.addEventListener("toggle", () => {
+        const open = (this.state.openDossierSections || []).filter((sectionId) => sectionId !== id);
+        if (card.open) open.push(id);
+        this.state.openDossierSections = open;
+      });
+    });
     this.querySelectorAll("[data-compare]").forEach((btn) => btn.addEventListener("click", () => {
       const id = btn.dataset.compare;
       this.state.compareIds = this.state.compareIds.includes(id) ? this.state.compareIds.filter((x) => x !== id) : [...this.state.compareIds, id];
