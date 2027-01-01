@@ -42,6 +42,7 @@ function studyLabel(rental) {
 
 function chips(rental) {
   const bits = [];
+  if (rental.inspectionBooked) bits.push(`<span class="chip booked">Inspection booked</span>`);
   if (rental.unmetCount) bits.push(`<span class="chip unmet">${rental.unmetCount} unmet</span>`);
   if (rental.missingCount) bits.push(`<span class="chip missing">${rental.missingCount} missing</span>`);
   if (rental.score != null) bits.push(`<span class="chip pass">${Math.round(rental.score)} / 100</span>`);
@@ -94,6 +95,13 @@ class HrApp extends HTMLElement {
     this.state.selectedId = id;
     this.state.detail = await api.rental(id);
     this.state.view = "dossier";
+    this.render();
+  }
+
+  async setInspectionBooked(booked) {
+    if (!this.state.selectedId) return;
+    this.state.detail = await api.patchRental(this.state.selectedId, { inspectionBooked: booked });
+    await this.refresh();
     this.render();
   }
 
@@ -231,6 +239,7 @@ class HrApp extends HTMLElement {
           <div class="kicker">${r.source} · ${r.scrapeStatus}</div>
           <h2>${r.address || r.listingTitle || "Apartment dossier"}</h2>
           <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath · ${studyLabel(r)}</div>
+          <div class="chips">${chips(r)}</div>
           <p>${r.listingDescription ? r.listingDescription.slice(0, 420) : ""}</p>
         </div>
         ${stamp(r.score, r.scoreProvisional)}
@@ -255,6 +264,13 @@ class HrApp extends HTMLElement {
       </section>
       <section class="section">
         <h2>Inspection notes</h2>
+        <div class="booked-toggle">
+          <span class="kicker">Inspection booked</span>
+          <div class="status-btns">
+            <button class="status-btn pass ${r.inspectionBooked ? "active" : ""}" id="booked-on" type="button">On</button>
+            <button class="status-btn unknown ${r.inspectionBooked ? "" : "active"}" id="booked-off" type="button">Off</button>
+          </div>
+        </div>
         <input id="inspection-date" type="date" value="${r.inspectionDate || ""}" />
         <textarea id="notes">${r.notes || ""}</textarea>
         <button class="btn secondary" id="save-notes">Save notes</button>
@@ -363,6 +379,8 @@ class HrApp extends HTMLElement {
       });
       this.render();
     });
+    this.querySelector("#booked-on")?.addEventListener("click", () => this.setInspectionBooked(true));
+    this.querySelector("#booked-off")?.addEventListener("click", () => this.setInspectionBooked(false));
     this.querySelectorAll("[data-compare]").forEach((btn) => btn.addEventListener("click", () => {
       const id = btn.dataset.compare;
       this.state.compareIds = this.state.compareIds.includes(id) ? this.state.compareIds.filter((x) => x !== id) : [...this.state.compareIds, id];

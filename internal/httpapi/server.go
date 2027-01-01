@@ -264,9 +264,10 @@ func (s *Server) patchRental(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		InspectionDate *string `json:"inspectionDate"`
-		Notes          *string `json:"notes"`
-		Address        *string `json:"address"`
+		InspectionDate   *string `json:"inspectionDate"`
+		InspectionBooked *bool   `json:"inspectionBooked"`
+		Notes            *string `json:"notes"`
+		Address          *string `json:"address"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -274,6 +275,9 @@ func (s *Server) patchRental(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.InspectionDate != nil {
 		rental.InspectionDate = *body.InspectionDate
+	}
+	if body.InspectionBooked != nil {
+		rental.InspectionBooked = *body.InspectionBooked
 	}
 	if body.Notes != nil {
 		rental.Notes = *body.Notes

@@ -149,6 +149,7 @@ textarea { min-height: 140px; resize: vertical; }
 .chip.unmet { color: var(--rust); }
 .chip.missing { color: var(--slate); }
 .chip.pass { color: var(--moss); }
+.chip.booked { color: var(--copper-deep); }
 
 .stamp {
   width: 86px;
@@ -177,6 +178,13 @@ textarea { min-height: 140px; resize: vertical; }
 
 .section { margin-top: 22px; }
 .section h2 { margin-bottom: 8px; }
+.booked-toggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 4px;
+}
 .check-row {
   display: grid;
   grid-template-columns: 1fr auto;

@@ -86,7 +86,19 @@ func Migrate(db *sql.DB, sqlText string) error {
 			return fmt.Errorf("migrate: %w\nstatement: %s", err, stmt)
 		}
 	}
-	return nil
+	return EnsureInspectionBookedColumn(db)
+}
+
+func EnsureInspectionBookedColumn(db *sql.DB) error {
+	_, err := db.Exec(`ALTER TABLE rentals ADD COLUMN inspection_booked INTEGER NOT NULL DEFAULT 0`)
+	if err == nil {
+		return nil
+	}
+	msg := strings.ToLower(err.Error())
+	if strings.Contains(msg, "duplicate column") || strings.Contains(msg, "already exists") {
+		return nil
+	}
+	return fmt.Errorf("ensure inspection_booked: %w", err)
 }
 
 func splitSQL(sqlText string) []string {

@@ -26,7 +26,7 @@ func now() string {
 }
 
 func (s *Store) ListRentals() ([]models.Rental, error) {
-	rows, err := s.DB.Query(`SELECT id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at FROM rentals ORDER BY updated_at DESC`)
+	rows, err := s.DB.Query(`SELECT id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, inspection_booked, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at FROM rentals ORDER BY updated_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func (s *Store) ListRentals() ([]models.Rental, error) {
 }
 
 func (s *Store) GetRental(id string) (models.Rental, error) {
-	row := s.DB.QueryRow(`SELECT id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at FROM rentals WHERE id = ?`, id)
+	row := s.DB.QueryRow(`SELECT id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, inspection_booked, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at FROM rentals WHERE id = ?`, id)
 	return scanRental(row)
 }
 
@@ -127,8 +127,8 @@ func (s *Store) seedMetrics(rentalID string) error {
 
 func (s *Store) SaveRental(r models.Rental) error {
 	r.UpdatedAt = now()
-	_, err := s.DB.Exec(`UPDATE rentals SET url=?, source=?, address=?, suburb=?, weekly_rent=?, bedrooms=?, bathrooms=?, parking=?, has_study=?, furnished=?, availability=?, lease_duration=?, floor_area=?, listing_title=?, listing_description=?, listing_json=?, raw_extract=?, scrape_status=?, scrape_error=?, inspection_date=?, notes=?, score=?, score_provisional=?, unmet_count=?, missing_count=?, recommendation=?, strengths=?, concerns=?, updated_at=? WHERE id=?`,
-		r.URL, r.Source, r.Address, r.Suburb, r.WeeklyRent, r.Bedrooms, r.Bathrooms, r.Parking, boolPtrInt(r.HasStudy), r.Furnished, r.Availability, r.LeaseDuration, r.FloorArea, r.ListingTitle, r.ListingDescription, r.ListingJSON, r.RawExtract, r.ScrapeStatus, r.ScrapeError, r.InspectionDate, r.Notes, r.Score, boolInt(r.ScoreProvisional), r.UnmetCount, r.MissingCount, r.Recommendation, r.Strengths, r.Concerns, r.UpdatedAt, r.ID)
+	_, err := s.DB.Exec(`UPDATE rentals SET url=?, source=?, address=?, suburb=?, weekly_rent=?, bedrooms=?, bathrooms=?, parking=?, has_study=?, furnished=?, availability=?, lease_duration=?, floor_area=?, listing_title=?, listing_description=?, listing_json=?, raw_extract=?, scrape_status=?, scrape_error=?, inspection_date=?, inspection_booked=?, notes=?, score=?, score_provisional=?, unmet_count=?, missing_count=?, recommendation=?, strengths=?, concerns=?, updated_at=? WHERE id=?`,
+		r.URL, r.Source, r.Address, r.Suburb, r.WeeklyRent, r.Bedrooms, r.Bathrooms, r.Parking, boolPtrInt(r.HasStudy), r.Furnished, r.Availability, r.LeaseDuration, r.FloorArea, r.ListingTitle, r.ListingDescription, r.ListingJSON, r.RawExtract, r.ScrapeStatus, r.ScrapeError, r.InspectionDate, boolInt(r.InspectionBooked), r.Notes, r.Score, boolInt(r.ScoreProvisional), r.UnmetCount, r.MissingCount, r.Recommendation, r.Strengths, r.Concerns, r.UpdatedAt, r.ID)
 	return err
 }
 
@@ -373,9 +373,9 @@ type scanner interface {
 func scanRental(row scanner) (models.Rental, error) {
 	var r models.Rental
 	var hasStudy sql.NullInt64
-	var provisional int
+	var provisional, inspectionBooked int
 	var address, suburb, furnished, availability, lease, title, desc, listingJSON, raw, scrapeErr, inspection, notes, rec, strengths, concerns sql.NullString
-	err := row.Scan(&r.ID, &r.URL, &r.Source, &address, &suburb, &r.WeeklyRent, &r.Bedrooms, &r.Bathrooms, &r.Parking, &hasStudy, &furnished, &availability, &lease, &r.FloorArea, &title, &desc, &listingJSON, &raw, &r.ScrapeStatus, &scrapeErr, &inspection, &notes, &r.Score, &provisional, &r.UnmetCount, &r.MissingCount, &rec, &strengths, &concerns, &r.CreatedAt, &r.UpdatedAt)
+	err := row.Scan(&r.ID, &r.URL, &r.Source, &address, &suburb, &r.WeeklyRent, &r.Bedrooms, &r.Bathrooms, &r.Parking, &hasStudy, &furnished, &availability, &lease, &r.FloorArea, &title, &desc, &listingJSON, &raw, &r.ScrapeStatus, &scrapeErr, &inspection, &inspectionBooked, &notes, &r.Score, &provisional, &r.UnmetCount, &r.MissingCount, &rec, &strengths, &concerns, &r.CreatedAt, &r.UpdatedAt)
 	if err != nil {
 		return r, err
 	}
@@ -394,6 +394,7 @@ func scanRental(row scanner) (models.Rental, error) {
 	r.RawExtract = raw.String
 	r.ScrapeError = scrapeErr.String
 	r.InspectionDate = inspection.String
+	r.InspectionBooked = inspectionBooked == 1
 	r.Notes = notes.String
 	r.Recommendation = rec.String
 	r.Strengths = strengths.String
