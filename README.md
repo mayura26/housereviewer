@@ -47,7 +47,7 @@ Missing facts stay `UNKNOWN`. They are never treated as a pass or a fail.
 
 The viewing board can switch between cards and a matrix. The matrix lists each property as a row so pass, fail, and unknown checklist marks are easy to scan. Scan view shows rank, rent, layout, area, outdoor space, score, the essential requirements, and amenities including pool, washing machine, dryer, and dishwasher. All checklist view shows every checklist item.
 
-Fill amenities reads stored listing text and updates only pool, washing machine, dryer, and dishwasher. It does not re-extract rent, layout, or other checklist answers. Inspection answers for those amenity items are kept. Process all still only scores.
+When a listing is added or ingested, pool, washing machine, dryer, and dishwasher are filled from the listing text with the other facts. If the listing does not state them, they stay `UNKNOWN` until inspection. Process all still only scores.
 
 The checklist also includes **Suitable location for parcels**. That item is checked at inspection.
 

@@ -51,7 +51,6 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/rentals", s.listRentals)
 	api.HandleFunc("POST /api/rentals", s.createRental)
 	api.HandleFunc("GET /api/rentals/matrix", s.listMatrix)
-	api.HandleFunc("POST /api/rentals/refresh", s.refreshAll)
 	api.HandleFunc("GET /api/rentals/{id}", s.getRental)
 	api.HandleFunc("PATCH /api/rentals/{id}", s.patchRental)
 	api.HandleFunc("DELETE /api/rentals/{id}", s.deleteRental)
@@ -60,7 +59,6 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PATCH /api/rentals/{id}/metrics", s.patchMetrics)
 	api.HandleFunc("GET /api/rentals/{id}/flags", s.getFlags)
 	api.HandleFunc("POST /api/rentals/{id}/process", s.processOne)
-	api.HandleFunc("POST /api/rentals/{id}/refresh", s.refreshOne)
 	api.HandleFunc("POST /api/rentals/process", s.processAll)
 	api.HandleFunc("GET /api/chat", s.getChat)
 	api.HandleFunc("POST /api/chat", s.postChat)
@@ -448,79 +446,6 @@ func (s *Server) processOne(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)
-}
-
-func (s *Server) refreshOne(w http.ResponseWriter, r *http.Request) {
-	detail, err := s.refreshListing(r, r.PathValue("id"))
-	if err == sql.ErrNoRows {
-		writeError(w, http.StatusNotFound, "rental not found")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, detail)
-}
-
-func (s *Server) refreshAll(w http.ResponseWriter, r *http.Request) {
-	rentals, err := s.Store.ListRentals()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	out := make([]models.RentalDetail, 0, len(rentals))
-	for _, rental := range rentals {
-		detail, err := s.refreshListing(r, rental.ID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-		out = append(out, detail)
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (s *Server) refreshListing(r *http.Request, id string) (models.RentalDetail, error) {
-	if err := s.Store.EnsureChecklist(id); err != nil {
-		return models.RentalDetail{}, err
-	}
-	rental, err := s.Store.GetRental(id)
-	if err != nil {
-		return models.RentalDetail{}, err
-	}
-	text := strings.TrimSpace(rental.RawExtract)
-	if text == "" {
-		text = strings.TrimSpace(rental.ListingDescription)
-	}
-	facts := listings.HeuristicExtract(text)
-	items, err := s.Store.Checklist(id)
-	if err != nil {
-		return models.RentalDetail{}, err
-	}
-	amenityKeys := map[string]bool{"washer": true, "dryer": true, "dishwasher": true, "pool": true}
-	for i := range items {
-		if !amenityKeys[items[i].Key] {
-			continue
-		}
-		if items[i].Source == "inspection" && items[i].Status != models.StatusUnknown {
-			continue
-		}
-		status, note := apply.AmenityStatus(items[i].Key, facts)
-		if status == models.StatusUnknown {
-			continue
-		}
-		items[i].Status = status
-		items[i].Source = "listing"
-		items[i].Note = note
-	}
-	if err := s.Store.ReplaceChecklist(items); err != nil {
-		return models.RentalDetail{}, err
-	}
-	if err := s.Store.RecomputeFlags(id); err != nil {
-		return models.RentalDetail{}, err
-	}
-	return s.Store.GetDetail(id)
 }
 
 func (s *Server) processAll(w http.ResponseWriter, r *http.Request) {

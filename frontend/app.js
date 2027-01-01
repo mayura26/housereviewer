@@ -23,7 +23,6 @@ const api = {
   patchMetrics: (id, metrics) => api.req(`/api/rentals/${id}/metrics`, { method: "PATCH", body: JSON.stringify({ metrics }) }),
   processOne: (id) => api.req(`/api/rentals/${id}/process`, { method: "POST", body: "{}" }),
   processAll: () => api.req("/api/rentals/process", { method: "POST", body: "{}" }),
-  refreshOne: (id) => api.req(`/api/rentals/${id}/refresh`, { method: "POST", body: "{}" }),
   chatState: () => api.req("/api/chat"),
 };
 
@@ -127,8 +126,8 @@ function rentalTitle(rental) {
   return rental?.address || rental?.listingTitle || "Untitled listing";
 }
 
-function processStatusLabel(item, kind) {
-  if (item.status === "running") return kind === "refresh" ? "Filling" : "Scoring";
+function processStatusLabel(item) {
+  if (item.status === "running") return "Scoring";
   if (item.status === "done") return item.score == null ? "Done" : `Done · ${Math.round(item.score)}`;
   if (item.status === "failed") return "Failed";
   return "Waiting";
@@ -472,7 +471,6 @@ class HrApp extends HTMLElement {
         <div class="row" style="justify-content:space-between">
           <h2>Viewing board</h2>
           <div class="row">
-            <button class="btn secondary" id="refresh-listings" ${busy}>Fill amenities</button>
             <button class="btn" id="process-all" ${busy}>Process all</button>
           </div>
         </div>
@@ -738,13 +736,13 @@ class HrApp extends HTMLElement {
             <strong>${escapeHTML(item.label)}</strong>
             ${item.error ? `<div class="meta">${escapeHTML(item.error)}</div>` : ""}
           </div>
-          <span class="process-status">${escapeHTML(processStatusLabel(item, run.kind))}</span>
+          <span class="process-status">${escapeHTML(processStatusLabel(item))}</span>
         </li>`).join("")}</ol>`
       : `<p>No apartments to process.</p>`;
     return `<div class="process-overlay" id="process-overlay">
       <section class="process-dialog panel" id="process-dialog" role="dialog" aria-modal="true" aria-labelledby="process-dialog-title" tabindex="-1">
-        <div class="kicker">${run.kind === "refresh" ? "Amenity desk" : "Scoring desk"}</div>
-        <h2 id="process-dialog-title">${run.kind === "refresh" ? "Fill amenities" : "Process all"}</h2>
+        <div class="kicker">Scoring desk</div>
+        <h2 id="process-dialog-title">Process all</h2>
         <p class="process-dialog-status">${escapeHTML(run.summary || "")}</p>
         ${list}
         <div class="row">
@@ -772,14 +770,6 @@ class HrApp extends HTMLElement {
   }
 
   async startProcessAll() {
-    await this.startBatch("process");
-  }
-
-  async startRefreshAll() {
-    await this.startBatch("refresh");
-  }
-
-  async startBatch(kind) {
     if (this.state.processRun?.running) return;
     const items = (this.state.rentals || []).map((rental) => ({
       id: rental.id,
@@ -788,16 +778,14 @@ class HrApp extends HTMLElement {
       score: rental.score ?? null,
       error: "",
     }));
-    const refresh = kind === "refresh";
     this.state.processRun = {
       open: true,
-      kind,
       running: items.length > 0,
       currentIndex: 0,
       items,
       summary: items.length
         ? `Queued ${items.length} apartment${items.length === 1 ? "" : "s"}`
-        : refresh ? "No apartments to fill." : "No apartments to process.",
+        : "No apartments to process.",
     };
     this.render();
     if (!items.length) return;
@@ -806,10 +794,10 @@ class HrApp extends HTMLElement {
       const item = items[i];
       item.status = "running";
       this.state.processRun.currentIndex = i;
-      this.state.processRun.summary = `${refresh ? "Filling amenities" : "Scoring"} ${i + 1} of ${items.length}: ${item.label}`;
+      this.state.processRun.summary = `Scoring ${i + 1} of ${items.length}: ${item.label}`;
       this.render();
       try {
-        const detail = refresh ? await api.refreshOne(item.id) : await api.processOne(item.id);
+        const detail = await api.processOne(item.id);
         item.status = "done";
         item.score = detail?.rental?.score ?? null;
         item.error = "";
@@ -824,7 +812,7 @@ class HrApp extends HTMLElement {
     const done = items.filter((item) => item.status === "done").length;
     this.state.processRun.running = false;
     this.state.processRun.summary = failed
-      ? `Finished ${done} ${refresh ? "filled" : "scored"}, ${failed} failed.`
+      ? `Finished ${done} scored, ${failed} failed.`
       : `Finished ${done} apartment${done === 1 ? "" : "s"}.`;
     try {
       await this.refresh();
@@ -869,7 +857,6 @@ class HrApp extends HTMLElement {
     });
     this.querySelectorAll("img.listing-photo").forEach((img) => img.addEventListener("error", () => img.remove()));
     this.querySelector("#process-all")?.addEventListener("click", () => this.startProcessAll());
-    this.querySelector("#refresh-listings")?.addEventListener("click", () => this.startRefreshAll());
     this.querySelectorAll("[data-board-layout]").forEach((btn) => btn.addEventListener("click", () => this.setBoardLayout(btn.dataset.boardLayout)));
     this.querySelectorAll("[data-matrix-mode]").forEach((btn) => btn.addEventListener("click", () => {
       this.state.matrixMode = btn.dataset.matrixMode;

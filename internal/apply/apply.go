@@ -154,10 +154,6 @@ func listingStatus(key string, rental models.Rental, facts models.ListingFacts) 
 	return models.StatusUnknown, ""
 }
 
-func AmenityStatus(key string, facts models.ListingFacts) (models.Status, string) {
-	return listingStatus(key, models.Rental{}, facts)
-}
-
 func boolFact(v *bool, passNote, failNote string) (models.Status, string) {
 	if v == nil {
 		return models.StatusUnknown, ""
