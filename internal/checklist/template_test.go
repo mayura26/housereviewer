@@ -26,3 +26,55 @@ func TestStudyRule(t *testing.T) {
 		t.Fatalf("weights should total 100, got %v", max)
 	}
 }
+
+func TestClosedMetricOptions(t *testing.T) {
+	want := map[string][]string{
+		"master_dims":      {"Small", "Medium", "Large"},
+		"second_dims":      {"Small", "Medium", "Large"},
+		"study_dims":       {"Small", "Medium", "Large"},
+		"outdoor_dims":     {"Small", "Medium", "Large"},
+		"orientation":      {"North", "East", "South", "West", "Mixed"},
+		"cycle_alexandria": {"Yes", "No"},
+		"commute_unsw":     {"Yes", "No"},
+		"commute_cbd":      {"Yes", "No"},
+		"supermarket_walk": {"Yes", "No"},
+	}
+	got := map[string]MetricDef{}
+	for _, def := range Metrics() {
+		got[def.Key] = def
+	}
+	for key, options := range want {
+		def, ok := got[key]
+		if !ok {
+			t.Fatalf("missing metric %s", key)
+		}
+		if def.Kind != MetricKindChoice {
+			t.Fatalf("%s kind = %s", key, def.Kind)
+		}
+		if len(def.Options) != len(options) {
+			t.Fatalf("%s options = %#v", key, def.Options)
+		}
+		for i, option := range options {
+			if def.Options[i] != option {
+				t.Fatalf("%s options = %#v", key, def.Options)
+			}
+		}
+		if ValidMetricValue(def, "3.4 x 3.5") {
+			t.Fatalf("%s should reject free-text dimensions", key)
+		}
+		if !ValidMetricValue(def, "") || !ValidMetricValue(def, options[0]) {
+			t.Fatalf("%s should accept blank or a listed option", key)
+		}
+	}
+	for _, key := range []string{"weekly_rent", "floor_area"} {
+		if got[key].Kind != MetricKindNumber {
+			t.Fatalf("%s should stay numeric", key)
+		}
+	}
+	if got["availability"].Kind != MetricKindDate {
+		t.Fatal("availability should stay a date field")
+	}
+	if got["lease_duration"].Kind != MetricKindText {
+		t.Fatal("lease duration should stay free text")
+	}
+}

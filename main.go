@@ -40,6 +40,10 @@ func main() {
 	if err := db.Migrate(sqlDB, string(migration)); err != nil {
 		log.Fatal(err)
 	}
+	st := store.New(sqlDB)
+	if err := st.RefreshMetricDefs(); err != nil {
+		log.Fatal(err)
+	}
 
 	static, err := fs.Sub(embedded, "frontend")
 	if err != nil {
@@ -47,7 +51,7 @@ func main() {
 	}
 
 	srv := &httpapi.Server{
-		Store:  store.New(sqlDB),
+		Store:  st,
 		Auth:   auth.New(cfg.AppPassword, cfg.SessionSecret),
 		Ingest: auth.NewIngestTokens(cfg.IngestToken),
 		AI:     ai.New(cfg.OpenAIKey, cfg.OpenAIModel),

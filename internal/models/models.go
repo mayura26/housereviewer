@@ -58,14 +58,16 @@ type ChecklistItem struct {
 }
 
 type Metric struct {
-	ID       string `json:"id"`
-	RentalID string `json:"rentalId"`
-	Key      string `json:"key"`
-	Label    string `json:"label"`
-	Value    string `json:"value"`
-	Unit     string `json:"unit"`
-	Ideal    string `json:"ideal"`
-	Note     string `json:"note"`
+	ID       string   `json:"id"`
+	RentalID string   `json:"rentalId"`
+	Key      string   `json:"key"`
+	Label    string   `json:"label"`
+	Value    string   `json:"value"`
+	Unit     string   `json:"unit"`
+	Ideal    string   `json:"ideal"`
+	Note     string   `json:"note"`
+	Kind     string   `json:"kind,omitempty"`
+	Options  []string `json:"options,omitempty"`
 }
 
 type Flag struct {

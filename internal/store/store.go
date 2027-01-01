@@ -180,20 +180,89 @@ func (s *Store) Checklist(rentalID string) ([]models.ChecklistItem, error) {
 }
 
 func (s *Store) Metrics(rentalID string) ([]models.Metric, error) {
-	rows, err := s.DB.Query(`SELECT id, rental_id, metric_key, label, value, unit, ideal, note FROM metrics WHERE rental_id = ?`, rentalID)
+	rows, err := s.DB.Query(`SELECT id, rental_id, metric_key, label, COALESCE(value, ''), unit, ideal, note FROM metrics WHERE rental_id = ?`, rentalID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []models.Metric
+	byKey := map[string]models.Metric{}
 	for rows.Next() {
 		var m models.Metric
 		if err := rows.Scan(&m.ID, &m.RentalID, &m.Key, &m.Label, &m.Value, &m.Unit, &m.Ideal, &m.Note); err != nil {
 			return nil, err
 		}
-		out = append(out, m)
+		byKey[m.Key] = attachMetricDef(m)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := make([]models.Metric, 0, len(checklist.Metrics()))
+	seen := map[string]bool{}
+	for _, def := range checklist.Metrics() {
+		if m, ok := byKey[def.Key]; ok {
+			out = append(out, m)
+			seen[def.Key] = true
+		}
+	}
+	for key, m := range byKey {
+		if !seen[key] {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func attachMetricDef(m models.Metric) models.Metric {
+	def, ok := checklist.MetricByKey(m.Key)
+	if !ok {
+		return m
+	}
+	m.Label = def.Label
+	m.Unit = def.Unit
+	m.Ideal = def.Ideal
+	m.Kind = def.Kind
+	if len(def.Options) > 0 {
+		m.Options = append([]string{}, def.Options...)
+	}
+	return m
+}
+
+func (s *Store) RefreshMetricDefs() error {
+	rows, err := s.DB.Query(`SELECT id, metric_key, COALESCE(value, '') FROM metrics`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type row struct {
+		id    string
+		key   string
+		value string
+	}
+	var items []row
+	for rows.Next() {
+		var item row
+		if err := rows.Scan(&item.id, &item.key, &item.value); err != nil {
+			return err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, item := range items {
+		def, ok := checklist.MetricByKey(item.key)
+		if !ok {
+			continue
+		}
+		value := item.value
+		if !checklist.ValidMetricValue(def, value) {
+			value = ""
+		}
+		if _, err := s.DB.Exec(`UPDATE metrics SET label=?, unit=?, ideal=?, value=? WHERE id=?`, def.Label, def.Unit, def.Ideal, value, item.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) Flags(rentalID string) ([]models.Flag, error) {
@@ -246,7 +315,11 @@ func (s *Store) SaveChecklist(rentalID string, updates []models.ChecklistItem) e
 
 func (s *Store) SaveMetrics(rentalID string, updates []models.Metric) error {
 	for _, m := range updates {
-		_, err := s.DB.Exec(`UPDATE metrics SET value=?, note=? WHERE rental_id=? AND metric_key=?`, m.Value, m.Note, rentalID, m.Key)
+		value := strings.TrimSpace(m.Value)
+		if def, ok := checklist.MetricByKey(m.Key); ok && !checklist.ValidMetricValue(def, value) {
+			return fmt.Errorf("invalid value for %s", m.Key)
+		}
+		_, err := s.DB.Exec(`UPDATE metrics SET value=?, note=? WHERE rental_id=? AND metric_key=?`, value, m.Note, rentalID, m.Key)
 		if err != nil {
 			return err
 		}

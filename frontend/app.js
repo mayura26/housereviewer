@@ -248,6 +248,23 @@ class HrApp extends HTMLElement {
     </section>`;
   }
 
+  metricHTML(metric) {
+    const ideal = metric.ideal ? `<small>${escapeHTML(metric.ideal)}</small>` : "";
+    if (metric.kind === "choice" && (metric.options || []).length) {
+      const buttons = metric.options.map((option) => `<button type="button" class="status-btn ${metric.value === option ? "active" : ""}" data-metric-choice="${escapeHTML(metric.key)}" data-value="${escapeHTML(option)}">${escapeHTML(option)}</button>`).join("");
+      return `<div class="metric metric-choice">
+        <span>${escapeHTML(metric.label)}</span>
+        <div class="status-btns">${buttons}</div>
+        ${ideal}
+      </div>`;
+    }
+    const value = metric.value || "";
+    let inputType = "text";
+    if (metric.kind === "number") inputType = "number";
+    if (metric.kind === "date" && (value === "" || /^\d{4}-\d{2}-\d{2}$/.test(value))) inputType = "date";
+    return `<label class="metric">${escapeHTML(metric.label)}<input data-metric="${escapeHTML(metric.key)}" type="${inputType}" value="${escapeHTML(value)}" />${ideal}</label>`;
+  }
+
   dossierHTML() {
     if (!this.state.detail) return this.boardHTML();
     return this.dossierInner(this.state.detail);
@@ -308,7 +325,7 @@ class HrApp extends HTMLElement {
       </div>
       ${r.recommendation ? `<p class="notice">${r.recommendation}</p>` : ""}
       ${this.dossierCard("metrics", "Key metrics", metricsSummary(detail.metrics), `
-        <div class="metrics">${(detail.metrics || []).map((m) => `<label class="metric">${m.label}<input data-metric="${m.key}" value="${m.value || ""}" /><small>${m.ideal || ""}</small></label>`).join("")}</div>
+        <div class="metrics">${(detail.metrics || []).map((m) => this.metricHTML(m)).join("")}</div>
         <button class="btn secondary" id="save-metrics">Save metrics</button>
       `)}
       ${this.dossierCard("notes", "Inspection notes", notesSummary(r), `
@@ -421,6 +438,12 @@ class HrApp extends HTMLElement {
       this.state.detail = await api.patchMetrics(this.state.selectedId, metrics);
       this.render();
     });
+    this.querySelectorAll("[data-metric-choice]").forEach((btn) => btn.addEventListener("click", async () => {
+      const key = btn.dataset.metricChoice;
+      const value = btn.classList.contains("active") ? "" : btn.dataset.value;
+      this.state.detail = await api.patchMetrics(this.state.selectedId, [{ key, value }]);
+      this.render();
+    }));
     this.querySelector("#save-notes")?.addEventListener("click", async () => {
       this.state.detail = await api.patchRental(this.state.selectedId, {
         inspectionDate: this.querySelector("#inspection-date").value,

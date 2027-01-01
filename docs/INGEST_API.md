@@ -110,6 +110,26 @@ Call this before creating properties so you can skip or update listings that are
 
 Read one property, including checklist, metrics, flags, and score if present.
 
+Each metric includes `kind` and, for closed answers, `options`. A blank metric value means unknown. Do not treat a blank closed answer as `No` or `Small`.
+
+Exact metrics:
+
+- `weekly_rent`: number, AUD per week
+- `floor_area`: number, square metres
+- `availability`: date or listing availability text
+- `lease_duration`: lease text as written
+
+Closed metrics:
+
+- `master_dims`, `second_dims`, `study_dims`, `outdoor_dims`: `Small`, `Medium`, or `Large`
+- `orientation`: `North`, `East`, `South`, `West`, or `Mixed`
+- `cycle_alexandria`: `Yes` if the cycle is under 20 min, otherwise `No`
+- `commute_unsw`: `Yes` if the commute is convenient, otherwise `No`
+- `commute_cbd`: `Yes` if public transport is good, otherwise `No`
+- `supermarket_walk`: `Yes` if the walk is under 10 min, otherwise `No`
+
+This API does not accept metric answers on create or update. Inspection metrics stay as recorded in the app.
+
 ```bash
 curl -sS "$BASE_URL/api/ingest/rentals/RENTAL_ID" \
   -H "Authorization: Bearer $INGEST_TOKEN"
@@ -215,7 +235,7 @@ Create returns `201`. Update returns `200`.
 
 `created` is `true` for a new property and `false` when an existing URL was updated.
 
-Inspection answers already recorded in the app are preserved. This API does not score properties, delete them, or change inspection checklist answers.
+Inspection answers already recorded in the app are preserved, including closed metric choices. This API does not score properties, delete them, change inspection checklist answers, or write inspection metrics.
 
 If a URL-only fetch is blocked, the property is still saved with `scrapeStatus` of `blocked`. Retry with `listingText` and structured facts.
 

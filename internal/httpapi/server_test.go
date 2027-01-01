@@ -37,8 +37,12 @@ func testServer(t *testing.T) *Server {
 	if err := db.EnsureInspectionBookedColumn(sqlDB); err != nil {
 		t.Fatal(err)
 	}
+	st := store.New(sqlDB)
+	if err := st.RefreshMetricDefs(); err != nil {
+		t.Fatal(err)
+	}
 	return &Server{
-		Store:       store.New(sqlDB),
+		Store:       st,
 		Auth:        auth.New("pw", "secret"),
 		Ingest:      auth.NewIngestTokens(""),
 		IngestLimit: newRateLimiter(),
@@ -451,5 +455,106 @@ func TestIngestCreateUpsertLookupAndPreserveInspection(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), `"rawExtract"`) {
 		t.Fatal("detail response should omit rawExtract")
+	}
+	var detail struct {
+		Metrics []struct {
+			Key     string   `json:"key"`
+			Kind    string   `json:"kind"`
+			Options []string `json:"options"`
+			Value   string   `json:"value"`
+		} `json:"metrics"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	foundChoice := false
+	for _, metric := range detail.Metrics {
+		if metric.Key == "master_dims" {
+			foundChoice = true
+			if metric.Kind != "choice" || len(metric.Options) != 3 || metric.Options[0] != "Small" {
+				t.Fatalf("expected closed master bedroom options, got %#v", metric)
+			}
+		}
+	}
+	if !foundChoice {
+		t.Fatal("expected master_dims metric")
+	}
+
+	if err := srv.Store.SaveMetrics(created.Detail.Rental.ID, []models.Metric{{
+		Key:   "master_dims",
+		Value: "Large",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	req = ingestRequest(http.MethodPost, "/api/ingest/rentals", update)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("second upsert failed: %d %s", rec.Code, rec.Body.String())
+	}
+	metrics, err := srv.Store.Metrics(created.Detail.Rental.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := false
+	for _, metric := range metrics {
+		if metric.Key == "master_dims" {
+			kept = true
+			if metric.Value != "Large" {
+				t.Fatalf("expected inspection metric to survive upsert, got %q", metric.Value)
+			}
+		}
+	}
+	if !kept {
+		t.Fatal("expected master_dims after upsert")
+	}
+}
+
+func TestPatchMetricsRejectsInvalidClosedValue(t *testing.T) {
+	srv := testServer(t)
+	login := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"password":"pw"}`))
+	login.Header.Set("Content-Type", "application/json")
+	loginRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(loginRec, login)
+	cookie := loginRec.Result().Cookies()[0]
+
+	createBody := map[string]string{
+		"url":        "https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"pastedText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\n2 bedrooms\n2 bathrooms",
+	}
+	raw, _ := json.Marshal(createBody)
+	createReq := httptest.NewRequest(http.MethodPost, "/api/rentals", bytes.NewReader(raw))
+	createReq.Header.Set("Content-Type", "application/json")
+	createReq.AddCookie(cookie)
+	createRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
+	}
+	var created struct {
+		Rental struct {
+			ID string `json:"id"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+
+	bad := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID+"/metrics", bytes.NewBufferString(`{"metrics":[{"key":"master_dims","value":"3.4 x 3.5"}]}`))
+	bad.Header.Set("Content-Type", "application/json")
+	bad.AddCookie(cookie)
+	badRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(badRec, bad)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected invalid closed metric 400, got %d %s", badRec.Code, badRec.Body.String())
+	}
+
+	good := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID+"/metrics", bytes.NewBufferString(`{"metrics":[{"key":"master_dims","value":"Medium"}]}`))
+	good.Header.Set("Content-Type", "application/json")
+	good.AddCookie(cookie)
+	goodRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(goodRec, good)
+	if goodRec.Code != http.StatusOK {
+		t.Fatalf("expected closed metric save, got %d %s", goodRec.Code, goodRec.Body.String())
 	}
 }

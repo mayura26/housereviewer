@@ -1,5 +1,7 @@
 package checklist
 
+import "strings"
+
 type ItemDef struct {
 	Section        string
 	Key            string
@@ -8,11 +10,20 @@ type ItemDef struct {
 	InspectionOnly bool
 }
 
+const (
+	MetricKindNumber = "number"
+	MetricKindDate   = "date"
+	MetricKindText   = "text"
+	MetricKindChoice = "choice"
+)
+
 type MetricDef struct {
-	Key   string
-	Label string
-	Unit  string
-	Ideal string
+	Key     string
+	Label   string
+	Unit    string
+	Ideal   string
+	Kind    string
+	Options []string
 }
 
 func Items() []ItemDef {
@@ -67,21 +78,47 @@ func Items() []ItemDef {
 }
 
 func Metrics() []MetricDef {
+	sizes := []string{"Small", "Medium", "Large"}
+	yesNo := []string{"Yes", "No"}
 	return []MetricDef{
-		{Key: "weekly_rent", Label: "Weekly rent", Unit: "AUD/week", Ideal: "maximum $1,200"},
-		{Key: "floor_area", Label: "Internal floor area", Unit: "sqm", Ideal: "ideally 100+ sqm, excluding balcony and parking"},
-		{Key: "master_dims", Label: "Master bedroom dimensions", Ideal: "ideally 3.4 x 3.5 m or larger"},
-		{Key: "second_dims", Label: "Second bedroom dimensions", Ideal: "ideally 3 x 3 m or larger"},
-		{Key: "study_dims", Label: "Study space dimensions", Ideal: "ideally accommodates 140-160 cm desk"},
-		{Key: "outdoor_dims", Label: "Outdoor space dimensions"},
-		{Key: "orientation", Label: "Window and balcony orientation"},
-		{Key: "cycle_alexandria", Label: "Cycling commute to Alexandria", Unit: "min", Ideal: "ideally under 20 min"},
-		{Key: "commute_unsw", Label: "Commute to UNSW / hospital"},
-		{Key: "commute_cbd", Label: "Commute to CBD"},
-		{Key: "supermarket_walk", Label: "Walking time to supermarket", Unit: "min", Ideal: "ideally under 10 min"},
-		{Key: "availability", Label: "Availability date"},
-		{Key: "lease_duration", Label: "Lease duration", Ideal: "preferably 12 months"},
+		{Key: "weekly_rent", Label: "Weekly rent", Unit: "AUD/week", Ideal: "maximum $1,200", Kind: MetricKindNumber},
+		{Key: "floor_area", Label: "Internal floor area", Unit: "sqm", Ideal: "ideally 100+ sqm, excluding balcony and parking", Kind: MetricKindNumber},
+		{Key: "master_dims", Label: "Master bedroom size", Ideal: "Large is ideally 3.4 x 3.5 m or larger", Kind: MetricKindChoice, Options: sizes},
+		{Key: "second_dims", Label: "Second bedroom size", Ideal: "Large is ideally 3 x 3 m or larger", Kind: MetricKindChoice, Options: sizes},
+		{Key: "study_dims", Label: "Study space", Ideal: "Large ideally accommodates a 140-160 cm desk", Kind: MetricKindChoice, Options: sizes},
+		{Key: "outdoor_dims", Label: "Outdoor space", Kind: MetricKindChoice, Options: sizes},
+		{Key: "orientation", Label: "Window and balcony orientation", Kind: MetricKindChoice, Options: []string{"North", "East", "South", "West", "Mixed"}},
+		{Key: "cycle_alexandria", Label: "Cycling commute to Alexandria", Ideal: "Yes if under 20 min", Kind: MetricKindChoice, Options: yesNo},
+		{Key: "commute_unsw", Label: "Commute to UNSW / hospital", Ideal: "Yes if convenient", Kind: MetricKindChoice, Options: yesNo},
+		{Key: "commute_cbd", Label: "Commute to CBD", Ideal: "Yes if public transport is good", Kind: MetricKindChoice, Options: yesNo},
+		{Key: "supermarket_walk", Label: "Walking time to supermarket", Ideal: "Yes if under 10 min", Kind: MetricKindChoice, Options: yesNo},
+		{Key: "availability", Label: "Availability date", Kind: MetricKindDate},
+		{Key: "lease_duration", Label: "Lease duration", Ideal: "preferably 12 months", Kind: MetricKindText},
 	}
+}
+
+func MetricByKey(key string) (MetricDef, bool) {
+	for _, def := range Metrics() {
+		if def.Key == key {
+			return def, true
+		}
+	}
+	return MetricDef{}, false
+}
+
+func ValidMetricValue(def MetricDef, value string) bool {
+	if strings.TrimSpace(value) == "" {
+		return true
+	}
+	if def.Kind != MetricKindChoice {
+		return true
+	}
+	for _, option := range def.Options {
+		if value == option {
+			return true
+		}
+	}
+	return false
 }
 
 func CategoryKeys() map[string][]string {
