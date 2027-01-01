@@ -43,6 +43,7 @@ type Rental struct {
 	Concerns           string   `json:"concerns"`
 	CreatedAt          string   `json:"createdAt"`
 	UpdatedAt          string   `json:"updatedAt"`
+	Rank               *int     `json:"rank"`
 }
 
 type ChecklistItem struct {

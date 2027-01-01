@@ -1,6 +1,6 @@
 # House Reviewer
 
-Personal rental inspection app. Paste a realestate.com.au or domain.com.au listing, work through the viewing checklist, flag unmet requirements and missing information, score apartments from 0-100, and compare them in chat.
+Personal rental inspection app. Paste a realestate.com.au or domain.com.au listing, work through the viewing checklist, flag unmet requirements and missing information, score apartments from 0-100, rank them by household preference, and compare them in chat.
 
 ## Stack
 
@@ -47,4 +47,6 @@ Missing facts stay `UNKNOWN`. They are never treated as a pass or a fail.
 
 ## Agent ingestion API
 
-An external agent can create or update properties through the token-authenticated ingest API. Hand the agent [`docs/INGEST_API.md`](docs/INGEST_API.md). The token is `INGEST_TOKEN` and must be sent as `Authorization: Bearer …`.
+An external agent can create or update properties through the token-authenticated ingest API, including listing photos, inspection times, and household rank. Hand the agent [`docs/INGEST_API.md`](docs/INGEST_API.md). The token is `INGEST_TOKEN` and must be sent as `Authorization: Bearer …`.
+
+Rank 1 is the household's top choice. Ranking a property inserts it and shuffles the other ranks. Unranked properties stay unranked until a rank is set.

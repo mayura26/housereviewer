@@ -3,6 +3,7 @@ package httpapi
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -43,6 +44,7 @@ func (s *Server) Handler() http.Handler {
 	ingest.HandleFunc("GET /api/ingest/rentals", s.ingestListRentals)
 	ingest.HandleFunc("GET /api/ingest/rentals/{id}", s.ingestGetRental)
 	ingest.HandleFunc("POST /api/ingest/rentals", s.ingestUpsertRental)
+	ingest.HandleFunc("PATCH /api/ingest/rentals/{id}", s.ingestPatchRental)
 	mux.Handle("/api/ingest/", s.ingestGuard(ingest))
 
 	api := http.NewServeMux()
@@ -278,13 +280,19 @@ func (s *Server) patchRental(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		InspectionDate   *string `json:"inspectionDate"`
-		InspectionBooked *bool   `json:"inspectionBooked"`
-		Notes            *string `json:"notes"`
-		Address          *string `json:"address"`
+		InspectionDate   *string         `json:"inspectionDate"`
+		InspectionBooked *bool           `json:"inspectionBooked"`
+		Notes            *string         `json:"notes"`
+		Address          *string         `json:"address"`
+		Rank             json.RawMessage `json:"rank"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	rankPresent, rank, err := parseRankJSON(body.Rank)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if body.InspectionDate != nil {
@@ -299,9 +307,26 @@ func (s *Server) patchRental(w http.ResponseWriter, r *http.Request) {
 	if body.Address != nil {
 		rental.Address = *body.Address
 	}
-	if err := s.Store.SaveRental(rental); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
+	if body.InspectionDate != nil || body.InspectionBooked != nil || body.Notes != nil || body.Address != nil {
+		if err := s.Store.SaveRental(rental); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	if rankPresent {
+		if err := s.Store.SetRank(rental.ID, rank); err != nil {
+			if errors.Is(err, store.ErrInvalidRank) {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	} else if body.InspectionDate == nil && body.InspectionBooked == nil && body.Notes == nil && body.Address == nil {
+		if err := s.Store.SaveRental(rental); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	detail, _ := s.Store.GetDetail(rental.ID)
 	writeJSON(w, http.StatusOK, detail)
@@ -478,6 +503,7 @@ Always mention unmet requirements and missing information when comparing or reco
 Do not treat unknown checklist items as confirmed.
 Hard requirements: max $1,200/week, unfurnished, 3 bedrooms or 2 bedrooms plus 1 study, 2 bathrooms, bathtub, air conditioning, secure parking.
 Scores are out of 100 and never override unmet hard requirements.
+Household rank is a preference order where 1 is the top choice. Unranked apartments have no household rank. Rank is separate from the inspection score.
 
 CURRENT APARTMENTS:
 ` + contextText
@@ -577,7 +603,11 @@ func (s *Server) chatSummary(ids []string) (string, error) {
 				score += " provisional"
 			}
 		}
-		fmt.Fprintf(&b, "%s — %s, %d unmet, %d missing.\n", rental.Address, score, rental.UnmetCount, rental.MissingCount)
+		rank := "unranked"
+		if rental.Rank != nil {
+			rank = fmt.Sprintf("rank %d", *rental.Rank)
+		}
+		fmt.Fprintf(&b, "%s — %s, %s, %d unmet, %d missing.\n", rental.Address, rank, score, rental.UnmetCount, rental.MissingCount)
 		for _, f := range detail.Flags {
 			if f.Type == "unmet" {
 				fmt.Fprintf(&b, "  Unmet: %s — %s\n", f.Label, f.Reason)

@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS rentals (
   strengths TEXT,
   concerns TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  rank INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS checklist_items (

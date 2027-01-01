@@ -706,3 +706,329 @@ func TestPasteIngestWithoutMedia(t *testing.T) {
 		t.Fatal("expected inspectionTimes to be an empty array")
 	}
 }
+
+func loginCookie(t *testing.T, srv *Server) *http.Cookie {
+	t.Helper()
+	login := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"password":"pw"}`))
+	login.Header.Set("Content-Type", "application/json")
+	loginRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(loginRec, login)
+	if loginRec.Code != 200 {
+		t.Fatalf("login failed: %d %s", loginRec.Code, loginRec.Body.String())
+	}
+	return loginRec.Result().Cookies()[0]
+}
+
+func createSessionRental(t *testing.T, srv *Server, cookie *http.Cookie, url, address string) string {
+	t.Helper()
+	body := map[string]string{
+		"url":        url,
+		"pastedText": address + "\n$1,150 per week\n2 bedrooms\n2 bathrooms",
+	}
+	raw, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/api/rentals", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		Rental struct {
+			ID   string `json:"id"`
+			Rank *int   `json:"rank"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Rental.Rank != nil {
+		t.Fatalf("expected new rental to start unranked, got %#v", created.Rental.Rank)
+	}
+	return created.Rental.ID
+}
+
+func patchSessionRank(t *testing.T, srv *Server, cookie *http.Cookie, id, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+id, bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
+func listSessionRanks(t *testing.T, srv *Server, cookie *http.Cookie) []struct {
+	ID   string `json:"id"`
+	Rank *int   `json:"rank"`
+} {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/rentals", nil)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var listed []struct {
+		ID   string `json:"id"`
+		Rank *int   `json:"rank"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	return listed
+}
+
+func rankOf(listed []struct {
+	ID   string `json:"id"`
+	Rank *int   `json:"rank"`
+}, id string) *int {
+	for _, item := range listed {
+		if item.ID == id {
+			return item.Rank
+		}
+	}
+	return nil
+}
+
+func TestRentalRankingShuffleClearAndOrder(t *testing.T) {
+	srv := testServer(t)
+	cookie := loginCookie(t, srv)
+	a := createSessionRental(t, srv, cookie, "https://www.realestate.com.au/property-apartment-nsw-zetland-1001", "1 Rank St")
+	b := createSessionRental(t, srv, cookie, "https://www.realestate.com.au/property-apartment-nsw-zetland-1002", "2 Rank St")
+	c := createSessionRental(t, srv, cookie, "https://www.realestate.com.au/property-apartment-nsw-zetland-1003", "3 Rank St")
+	d := createSessionRental(t, srv, cookie, "https://www.realestate.com.au/property-apartment-nsw-zetland-1004", "4 Rank St")
+
+	if rec := patchSessionRank(t, srv, cookie, a, `{"rank":1}`); rec.Code != http.StatusOK {
+		t.Fatalf("rank A failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := patchSessionRank(t, srv, cookie, b, `{"rank":2}`); rec.Code != http.StatusOK {
+		t.Fatalf("rank B failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := patchSessionRank(t, srv, cookie, c, `{"rank":3}`); rec.Code != http.StatusOK {
+		t.Fatalf("rank C failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	if rec := patchSessionRank(t, srv, cookie, d, `{"rank":2}`); rec.Code != http.StatusOK {
+		t.Fatalf("insert D at rank 2 failed: %d %s", rec.Code, rec.Body.String())
+	}
+	listed := listSessionRanks(t, srv, cookie)
+	if listed[0].ID != a || listed[1].ID != d || listed[2].ID != b || listed[3].ID != c {
+		t.Fatalf("expected ranked order A, D, B, C, got %#v", listed)
+	}
+	assertRank(t, rankOf(listed, a), 1)
+	assertRank(t, rankOf(listed, d), 2)
+	assertRank(t, rankOf(listed, b), 3)
+	assertRank(t, rankOf(listed, c), 4)
+
+	if rec := patchSessionRank(t, srv, cookie, c, `{"rank":1}`); rec.Code != http.StatusOK {
+		t.Fatalf("move C to rank 1 failed: %d %s", rec.Code, rec.Body.String())
+	}
+	listed = listSessionRanks(t, srv, cookie)
+	assertRank(t, rankOf(listed, c), 1)
+	assertRank(t, rankOf(listed, a), 2)
+	assertRank(t, rankOf(listed, d), 3)
+	assertRank(t, rankOf(listed, b), 4)
+
+	if rec := patchSessionRank(t, srv, cookie, d, `{"rank":null}`); rec.Code != http.StatusOK {
+		t.Fatalf("clear D rank failed: %d %s", rec.Code, rec.Body.String())
+	}
+	listed = listSessionRanks(t, srv, cookie)
+	if rankOf(listed, d) != nil {
+		t.Fatal("expected D to be unranked")
+	}
+	assertRank(t, rankOf(listed, c), 1)
+	assertRank(t, rankOf(listed, a), 2)
+	assertRank(t, rankOf(listed, b), 3)
+	if listed[len(listed)-1].ID != d {
+		t.Fatalf("expected unranked D last, got %#v", listed)
+	}
+
+	if rec := patchSessionRank(t, srv, cookie, a, `{"rank":0}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected invalid rank 400, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	del := httptest.NewRequest(http.MethodDelete, "/api/rentals/"+c, nil)
+	del.AddCookie(cookie)
+	delRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(delRec, del)
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("delete failed: %d %s", delRec.Code, delRec.Body.String())
+	}
+	listed = listSessionRanks(t, srv, cookie)
+	assertRank(t, rankOf(listed, a), 1)
+	assertRank(t, rankOf(listed, b), 2)
+
+	notes := patchSessionRank(t, srv, cookie, a, `{"notes":"still first"}`)
+	if notes.Code != http.StatusOK {
+		t.Fatalf("notes patch failed: %d %s", notes.Code, notes.Body.String())
+	}
+	var patched struct {
+		Rental struct {
+			Rank  *int   `json:"rank"`
+			Notes string `json:"notes"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(notes.Body.Bytes(), &patched); err != nil {
+		t.Fatal(err)
+	}
+	assertRank(t, patched.Rental.Rank, 1)
+	if patched.Rental.Notes != "still first" {
+		t.Fatalf("expected notes to save without wiping rank, got %#v", patched.Rental)
+	}
+}
+
+func TestIngestRankingAndMediaFields(t *testing.T) {
+	srv := ingestServer(t)
+	create := func(url, address string, extra string) string {
+		t.Helper()
+		payload := `{
+			"url":"` + url + `",
+			"address":"` + address + `",
+			"imageUrl":"https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+			"inspectionTimes":["Sat 3 Jan 10:00 am - 10:15 am"]` + extra + `
+		}`
+		req := ingestRequest(http.MethodPost, "/api/ingest/rentals", payload)
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("ingest create failed: %d %s", rec.Code, rec.Body.String())
+		}
+		var created struct {
+			Detail struct {
+				Rental struct {
+					ID              string   `json:"id"`
+					Rank            *int     `json:"rank"`
+					ImageURL        string   `json:"imageUrl"`
+					InspectionTimes []string `json:"inspectionTimes"`
+				} `json:"rental"`
+			} `json:"detail"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+			t.Fatal(err)
+		}
+		if created.Detail.Rental.ImageURL == "" || len(created.Detail.Rental.InspectionTimes) != 1 {
+			t.Fatalf("expected photo and inspection times on create, got %#v", created.Detail.Rental)
+		}
+		return created.Detail.Rental.ID
+	}
+
+	a := create("https://www.realestate.com.au/property-apartment-nsw-zetland-2001", "10 Rank St", `,"rank":1`)
+	b := create("https://www.realestate.com.au/property-apartment-nsw-zetland-2002", "20 Rank St", `,"rank":2`)
+
+	req := ingestRequest(http.MethodPatch, "/api/ingest/rentals/"+b, `{"rank":1}`)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ingest patch rank failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var patched struct {
+		Rental struct {
+			ID              string   `json:"id"`
+			Rank            *int     `json:"rank"`
+			ImageURL        string   `json:"imageUrl"`
+			InspectionTimes []string `json:"inspectionTimes"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &patched); err != nil {
+		t.Fatal(err)
+	}
+	assertRank(t, patched.Rental.Rank, 1)
+	if patched.Rental.ImageURL == "" || len(patched.Rental.InspectionTimes) != 1 {
+		t.Fatalf("expected patch response to keep photo and times, got %#v", patched.Rental)
+	}
+
+	req = ingestRequest(http.MethodGet, "/api/ingest/rentals", "")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ingest list failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var listed []struct {
+		ID              string   `json:"id"`
+		Rank            *int     `json:"rank"`
+		ImageURL        string   `json:"imageUrl"`
+		InspectionTimes []string `json:"inspectionTimes"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 2 || listed[0].ID != b || listed[1].ID != a {
+		t.Fatalf("expected ranked ingest list B then A, got %#v", listed)
+	}
+	assertRank(t, listed[0].Rank, 1)
+	assertRank(t, listed[1].Rank, 2)
+	if listed[0].ImageURL == "" || len(listed[0].InspectionTimes) != 1 {
+		t.Fatalf("expected list to include photo and times, got %#v", listed[0])
+	}
+
+	req = ingestRequest(http.MethodGet, "/api/ingest/rentals/"+a, "")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ingest detail failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var detail struct {
+		Rental struct {
+			Rank            *int     `json:"rank"`
+			ImageURL        string   `json:"imageUrl"`
+			InspectionTimes []string `json:"inspectionTimes"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	assertRank(t, detail.Rental.Rank, 2)
+	if detail.Rental.ImageURL == "" || len(detail.Rental.InspectionTimes) != 1 {
+		t.Fatalf("expected detail to include photo and times, got %#v", detail.Rental)
+	}
+
+	req = ingestRequest(http.MethodPost, "/api/ingest/rentals", `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-2001",
+		"weeklyRent":1180
+	}`)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ingest upsert failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var updated struct {
+		Detail struct {
+			Rental struct {
+				Rank            *int     `json:"rank"`
+				ImageURL        string   `json:"imageUrl"`
+				InspectionTimes []string `json:"inspectionTimes"`
+			} `json:"rental"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	assertRank(t, updated.Detail.Rental.Rank, 2)
+	if updated.Detail.Rental.ImageURL == "" || len(updated.Detail.Rental.InspectionTimes) != 1 {
+		t.Fatal("expected omitted media and rank to be preserved")
+	}
+
+	req = ingestRequest(http.MethodPatch, "/api/ingest/rentals/"+b, `{"rank":null}`)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ingest clear rank failed: %d %s", rec.Code, rec.Body.String())
+	}
+	req = ingestRequest(http.MethodGet, "/api/ingest/rentals/"+a, "")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	assertRank(t, detail.Rental.Rank, 1)
+}
+
+func assertRank(t *testing.T, got *int, want int) {
+	t.Helper()
+	if got == nil || *got != want {
+		t.Fatalf("expected rank %d, got %#v", want, got)
+	}
+}

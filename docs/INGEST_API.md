@@ -49,7 +49,7 @@ with HTTP `401`.
 - About 60 authenticated requests per minute per client IP
 - Repeated failed authentication is rate limited and returns `429`
 
-POST requests must use `Content-Type: application/json`. Unknown JSON fields are rejected.
+POST and PATCH requests must use `Content-Type: application/json`. Unknown JSON fields are rejected.
 
 ## Allowed listing URLs
 
@@ -105,11 +105,36 @@ curl -sS "$BASE_URL/api/ingest/rentals?url=https%3A%2F%2Fwww.realestate.com.au%2
 
 Response `200` is an array of compact property summaries. Raw listing HTML and extract text are omitted. If `url` is supplied and no match exists, the array is empty.
 
+Ranked properties are listed first, in household rank order (`1` is the top choice). Unranked properties follow, newest update first.
+
+Each summary includes `imageUrl`, `inspectionTimes`, and `rank`:
+
+```json
+[
+  {
+    "id": "…",
+    "url": "https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+    "address": "930/20 Gadigal Ave, Zetland, NSW 2017",
+    "weeklyRent": 1150,
+    "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+    "inspectionTimes": ["Sat 3 Jan 10:00 am - 10:15 am"],
+    "rank": 1,
+    "score": 82,
+    "unmetCount": 0,
+    "missingCount": 4
+  }
+]
+```
+
+`imageUrl` is the stored listing photo, or an empty string if none is stored. `inspectionTimes` is the listing open-for-inspection schedule as an array. It is `[]` when no times are stored. `inspectionTimes` is not the household booked `inspectionDate`. `rank` is the household preference rank, or `null` when the property is unranked. Rank is separate from the 0-100 inspection `score`.
+
 Call this before creating properties so you can skip or update listings that are already stored.
 
 ### `GET /api/ingest/rentals/{id}`
 
-Read one property, including checklist, metrics, flags, and score if present.
+Read one property, including checklist, metrics, flags, score if present, listing photo, inspection times, and household rank.
+
+`rental.imageUrl` is the stored listing photo URL, or an empty string if none is stored. `rental.inspectionTimes` is the listing open-for-inspection schedule. It is an array and is empty when no times are stored. These times come from the listing. They are not the household booked inspection date in `rental.inspectionDate`. `rental.rank` is the household preference rank. `1` is the top choice. `null` means unranked. Rank is separate from the 0-100 inspection score.
 
 Each metric includes `kind` and, for closed answers, `options`. A blank metric value means unknown. Do not treat a blank closed answer as `No` or `Small`.
 
@@ -129,7 +154,7 @@ Closed metrics:
 - `commute_cbd`: `Yes` if public transport is good, otherwise `No`
 - `supermarket_walk`: `Yes` if the walk is under 10 min, otherwise `No`
 
-This API does not accept metric answers on create or update. Inspection metrics stay as recorded in the app.
+This API does not accept metric answers on create or update. Inspection metrics stay as recorded in the app. Ranking is allowed through `rank` on create, update, or `PATCH /api/ingest/rentals/{id}`.
 
 ```bash
 curl -sS "$BASE_URL/api/ingest/rentals/RENTAL_ID" \
@@ -172,11 +197,12 @@ curl -sS "$BASE_URL/api/ingest/rentals" \
     "features": ["Study", "Built-in wardrobes"],
     "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
     "inspectionTimes": ["Sat 3 Jan 10:00 am - 10:15 am"],
+    "rank": 1,
     "listingText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\nAvailable now\n2 bedder+Study\n2 bathrooms\nensuite with bath\nAir conditioning\nSecure parking\nUnfurnished"
   }'
 ```
 
-Update the same listing later by posting the same `url` again. Omitted or `null` fields do not wipe stored values.
+Update the same listing later by posting the same `url` again. Omitted fields do not wipe stored values. Sending `rank: null` clears the household rank.
 
 #### Request fields
 
@@ -207,9 +233,12 @@ Update the same listing later by posting the same `url` again. Omitted or `null`
 | `notes` | string | Optional household notes. |
 | `inspectionDate` | string | Optional household booked inspection date. This is not the listing open-for-inspection schedule. |
 | `imageUrl` | string | Optional HTTPS listing photo URL from a realestate.com.au or domain.com.au image host. |
-| `inspectionTimes` | string array | Optional listing inspection times as shown on the listing. |
+| `inspectionTimes` | string array | Optional listing open-for-inspection times as shown on the listing. This is not the household booked `inspectionDate`. |
+| `rank` | integer or null | Optional household preference rank. `1` is the top choice. Omit to leave the stored rank unchanged. Send `null` to clear the rank. |
 
 Structured values override facts extracted from `listingText` or a fetched page. If `imageUrl` is omitted, the server tries to read a photo and inspection times from the listing page when that page can be fetched.
+
+Omitted or empty `imageUrl` on update does not wipe a stored photo. Omitted or empty `inspectionTimes` on update does not wipe stored times. Send a new allowed `imageUrl` or a non-empty `inspectionTimes` array to replace the stored values.
 
 Allowed `imageUrl` hosts:
 
@@ -218,6 +247,20 @@ Allowed `imageUrl` hosts:
 - `rimh2.domain.com.au`
 
 The `imageUrl` must be `https`, must not include credentials, and must use the default HTTPS port.
+
+#### Household ranking
+
+`rank` is the household preference order, not the inspection score. Properties start unranked (`null`). Ranks are unique positive integers with no gaps.
+
+Setting a rank inserts that property and shuffles the others:
+
+- Ranked `A=1`, `B=2`, `C=3`. Set unranked `D` to `2`. Result: `A=1`, `D=2`, `B=3`, `C=4`.
+- Moving an already ranked property uses the same insert logic.
+- Clearing a rank with `null` unranks that property and compacts the remaining ranks.
+- A rank past the end is clamped to the last valid slot.
+- A rank less than `1` returns `400`.
+
+List endpoints return ranked properties first, in rank order.
 
 #### Response
 
@@ -236,7 +279,10 @@ Create returns `201`. Update returns `200`.
       "bathrooms": 2,
       "scrapeStatus": "agent",
       "unmetCount": 0,
-      "missingCount": 12
+      "missingCount": 12,
+      "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+      "inspectionTimes": ["Sat 3 Jan 10:00 am - 10:15 am"],
+      "rank": 1
     },
     "checklist": [],
     "metrics": [],
@@ -248,7 +294,26 @@ Create returns `201`. Update returns `200`.
 
 `created` is `true` for a new property and `false` when an existing URL was updated.
 
-Inspection answers already recorded in the app are preserved, including closed metric choices. This API does not score properties, delete them, change inspection checklist answers, or write inspection metrics.
+The rental object includes `imageUrl`, `inspectionTimes`, and `rank`. `inspectionTimes` is always an array. `rank` is `null` when the property is unranked.
+
+Inspection answers already recorded in the app are preserved, including closed metric choices. This API can set household rank. It does not score properties, delete them, change inspection checklist answers, or write inspection metrics.
+
+### `PATCH /api/ingest/rentals/{id}`
+
+Set or clear the household rank of an existing property without re-posting the listing URL.
+
+```bash
+curl -sS -X PATCH "$BASE_URL/api/ingest/rentals/RENTAL_ID" \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"rank":1}'
+```
+
+Send `{"rank":1}` to insert that property at rank 1 and shuffle the others down. Send `{"rank":null}` to clear the rank. `rank` is required.
+
+Response `200` is the same sanitized property detail as `GET /api/ingest/rentals/{id}`, including `imageUrl`, `inspectionTimes`, and `rank`.
+
+Unknown IDs return `404` with `{"error":"rental not found"}`.
 
 If a URL-only fetch is blocked, the property is still saved with `scrapeStatus` of `blocked`. Retry with `listingText` and structured facts.
 
@@ -262,7 +327,7 @@ All errors are JSON:
 
 | Status | Meaning |
 | --- | --- |
-| `400` | Invalid JSON, unknown fields, disallowed URL, or a value outside allowed limits |
+| `400` | Invalid JSON, unknown fields, disallowed URL, invalid `imageUrl`, invalid `rank`, or a value outside allowed limits |
 | `401` | Missing or invalid bearer token |
 | `404` | Property ID not found |
 | `429` | Rate limit exceeded |
@@ -278,3 +343,4 @@ Internal extraction or database failures return `500` with `{"error":"request fa
 4. `POST /api/ingest/rentals` with `url`, structured facts, `listingText`, `imageUrl`, and `inspectionTimes` when available.
 5. If a listing URL is already stored, post again to the same endpoint to update it.
 6. Leave unknown fields out of the JSON.
+7. After a property exists, set household preference with `rank` on create or update, or with `PATCH /api/ingest/rentals/{id}`. Rank 1 is the top choice. Ranking a property shuffles the others.

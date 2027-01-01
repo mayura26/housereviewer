@@ -46,7 +46,33 @@ function chips(rental) {
   if (rental.unmetCount) bits.push(`<span class="chip unmet">${rental.unmetCount} unmet</span>`);
   if (rental.missingCount) bits.push(`<span class="chip missing">${rental.missingCount} missing</span>`);
   if (rental.score != null) bits.push(`<span class="chip pass">${Math.round(rental.score)} / 100</span>`);
+  if (rental.rank != null) bits.push(`<span class="chip rank">Rank ${rental.rank}</span>`);
   return bits.join("");
+}
+
+function rankedCount(rentals) {
+  return (rentals || []).filter((rental) => rental.rank != null).length;
+}
+
+function rankLimit(rental, rentals) {
+  const ranked = rankedCount(rentals);
+  return rental?.rank == null ? ranked + 1 : Math.max(ranked, 1);
+}
+
+function rankLabel(rental) {
+  return rental?.rank == null ? "Unranked" : `Rank ${rental.rank}`;
+}
+
+function rankControlHTML(rental, rentals) {
+  const max = rankLimit(rental, rentals);
+  const options = [`<option value=""${rental?.rank == null ? " selected" : ""}>Unranked</option>`];
+  for (let n = 1; n <= max; n++) {
+    options.push(`<option value="${n}"${rental?.rank === n ? " selected" : ""}>Rank ${n}</option>`);
+  }
+  return `<label class="rank-control" data-rank-control="${escapeHTML(rental.id)}">
+    <span>Household rank</span>
+    <select data-rank="${escapeHTML(rental.id)}" aria-label="Household rank for ${escapeHTML(rental.address || rental.listingTitle || "listing")}">${options.join("")}</select>
+  </label>`;
 }
 
 function listingPhoto(rental, className) {
@@ -240,6 +266,13 @@ class HrApp extends HTMLElement {
     this.render();
   }
 
+  async setRank(id, value) {
+    const rank = value === "" ? null : Number(value);
+    await api.patchRental(id, { rank });
+    await this.refresh();
+    this.render();
+  }
+
   render() {
     this.captureSearchCaret();
     if (!this.state.authed) {
@@ -307,10 +340,11 @@ class HrApp extends HTMLElement {
         ${listingPhoto(r, "card-photo")}
         <div class="row" style="justify-content:space-between;flex:1">
           <div>
-            <div class="kicker">${r.suburb || r.source}</div>
+            <div class="kicker">${r.rank != null ? `Rank ${r.rank} · ` : ""}${r.suburb || r.source}</div>
             <h3>${r.address || r.listingTitle || "Untitled listing"}</h3>
             <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath</div>
             ${r.inspectionTimes?.length ? `<div class="meta">${escapeHTML(inspectionTimesLabel(r))}</div>` : ""}
+            ${rankControlHTML(r, this.state.rentals)}
           </div>
           ${stamp(r.score, r.scoreProvisional)}
         </div>
@@ -407,9 +441,10 @@ class HrApp extends HTMLElement {
       ${listingPhoto(r, "dossier-photo")}
       <div class="dossier-head">
         <div>
-          <div class="kicker">${r.source} · ${r.scrapeStatus}</div>
+          <div class="kicker">${r.source} · ${r.scrapeStatus}${r.rank != null ? ` · Rank ${r.rank}` : ""}</div>
           <h2>${r.address || r.listingTitle || "Apartment dossier"}</h2>
           <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath · ${studyLabel(r)}</div>
+          ${rankControlHTML(r, this.state.rentals)}
           <div class="chips">${chips(r)}</div>
           ${inspectionTimesHTML(r)}
           <p>${r.listingDescription ? r.listingDescription.slice(0, 420) : ""}</p>
@@ -458,6 +493,7 @@ class HrApp extends HTMLElement {
       ${selected.length < 2 ? `<p>Select at least two apartments.</p>` : `<table class="compare-table">
         <thead><tr><th></th>${selected.map((r) => `<th>${r.address || "Listing"}</th>`).join("")}</tr></thead>
         <tbody>
+          <tr><td>Rank</td>${selected.map((r) => `<td>${r.rank == null ? "Unranked" : r.rank}</td>`).join("")}</tr>
           <tr><td>Score</td>${selected.map((r) => `<td>${r.score == null ? "—" : Math.round(r.score)}${r.scoreProvisional ? " provisional" : ""}</td>`).join("")}</tr>
           <tr><td>Rent</td>${selected.map((r) => `<td>${money(r.weeklyRent)}</td>`).join("")}</tr>
           <tr><td>Inspection times</td>${selected.map((r) => `<td>${escapeHTML(inspectionTimesLabel(r))}</td>`).join("")}</tr>
@@ -482,7 +518,7 @@ class HrApp extends HTMLElement {
       </section>
       <aside class="chat-rail panel" style="padding:18px">
         <div class="kicker">Keep flags in view</div>
-        ${this.state.rentals.map((r) => `<p><strong>${r.address || "Listing"}</strong><br>${r.unmetCount} unmet · ${r.missingCount} missing</p>`).join("")}
+        ${this.state.rentals.map((r) => `<p><strong>${r.address || "Listing"}</strong><br>${rankLabel(r)} · ${r.unmetCount} unmet · ${r.missingCount} missing</p>`).join("")}
       </aside>
     </div>`;
   }
@@ -499,7 +535,27 @@ class HrApp extends HTMLElement {
       this.state.searchDraft = e.target.value;
       this.scheduleSearch();
     });
-    this.querySelectorAll("[data-open]").forEach((card) => card.addEventListener("click", () => this.openRental(card.dataset.open)));
+    this.querySelectorAll("[data-open]").forEach((card) => card.addEventListener("click", (e) => {
+      if (e.target.closest("[data-rank-control]")) return;
+      this.openRental(card.dataset.open);
+    }));
+    this.querySelectorAll("[data-rank-control]").forEach((control) => {
+      control.addEventListener("click", (e) => e.stopPropagation());
+      control.addEventListener("mousedown", (e) => e.stopPropagation());
+      control.addEventListener("keydown", (e) => e.stopPropagation());
+    });
+    this.querySelectorAll("[data-rank]").forEach((select) => {
+      select.addEventListener("click", (e) => e.stopPropagation());
+      select.addEventListener("change", async (e) => {
+        e.stopPropagation();
+        try {
+          await this.setRank(select.dataset.rank, select.value);
+        } catch (err) {
+          this.state.error = err.message;
+          this.render();
+        }
+      });
+    });
     this.querySelectorAll("img.listing-photo").forEach((img) => img.addEventListener("error", () => img.remove()));
     this.querySelector("#process-all")?.addEventListener("click", async () => {
       this.state.busy = true;

@@ -14,6 +14,7 @@ import (
 	"housereviwer/internal/apply"
 	"housereviwer/internal/listings"
 	"housereviwer/internal/models"
+	"housereviwer/internal/store"
 )
 
 const (
@@ -28,32 +29,33 @@ const (
 )
 
 type ingestUpsertRequest struct {
-	URL                string   `json:"url"`
-	ListingText        string   `json:"listingText"`
-	Address            string   `json:"address"`
-	Suburb             string   `json:"suburb"`
-	WeeklyRent         *float64 `json:"weeklyRent"`
-	Bedrooms           *float64 `json:"bedrooms"`
-	Bathrooms          *float64 `json:"bathrooms"`
-	Parking            *float64 `json:"parking"`
-	HasStudy           *bool    `json:"hasStudy"`
-	Furnished          *bool    `json:"furnished"`
-	Availability       string   `json:"availability"`
-	LeaseDuration      string   `json:"leaseDuration"`
-	FloorArea          *float64 `json:"floorArea"`
-	HasBathtub         *bool    `json:"hasBathtub"`
-	HasAirConditioning *bool    `json:"hasAirConditioning"`
-	HasSecureParking   *bool    `json:"hasSecureParking"`
-	HasInternalLaundry *bool    `json:"hasInternalLaundry"`
-	HasBalcony         *bool    `json:"hasBalcony"`
-	NBN                string   `json:"nbn"`
-	ListingTitle       string   `json:"listingTitle"`
-	ListingDescription string   `json:"listingDescription"`
-	Features           []string `json:"features"`
-	Notes              *string  `json:"notes"`
-	InspectionDate     *string  `json:"inspectionDate"`
-	ImageURL           string   `json:"imageUrl"`
-	InspectionTimes    []string `json:"inspectionTimes"`
+	URL                string          `json:"url"`
+	ListingText        string          `json:"listingText"`
+	Address            string          `json:"address"`
+	Suburb             string          `json:"suburb"`
+	WeeklyRent         *float64        `json:"weeklyRent"`
+	Bedrooms           *float64        `json:"bedrooms"`
+	Bathrooms          *float64        `json:"bathrooms"`
+	Parking            *float64        `json:"parking"`
+	HasStudy           *bool           `json:"hasStudy"`
+	Furnished          *bool           `json:"furnished"`
+	Availability       string          `json:"availability"`
+	LeaseDuration      string          `json:"leaseDuration"`
+	FloorArea          *float64        `json:"floorArea"`
+	HasBathtub         *bool           `json:"hasBathtub"`
+	HasAirConditioning *bool           `json:"hasAirConditioning"`
+	HasSecureParking   *bool           `json:"hasSecureParking"`
+	HasInternalLaundry *bool           `json:"hasInternalLaundry"`
+	HasBalcony         *bool           `json:"hasBalcony"`
+	NBN                string          `json:"nbn"`
+	ListingTitle       string          `json:"listingTitle"`
+	ListingDescription string          `json:"listingDescription"`
+	Features           []string        `json:"features"`
+	Notes              *string         `json:"notes"`
+	InspectionDate     *string         `json:"inspectionDate"`
+	ImageURL           string          `json:"imageUrl"`
+	InspectionTimes    []string        `json:"inspectionTimes"`
+	Rank               json.RawMessage `json:"rank"`
 }
 
 type ingestRentalSummary struct {
@@ -84,6 +86,7 @@ type ingestRentalSummary struct {
 	MissingCount     int      `json:"missingCount"`
 	CreatedAt        string   `json:"createdAt"`
 	UpdatedAt        string   `json:"updatedAt"`
+	Rank             *int     `json:"rank"`
 }
 
 func (s *Server) ingestGuard(next http.Handler) http.Handler {
@@ -201,6 +204,11 @@ func (s *Server) ingestUpsertRental(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	rankPresent, rank, err := parseRankJSON(body.Rank)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	source, parsed, err := listings.AllowedURL(body.URL)
 	if err != nil {
@@ -227,6 +235,21 @@ func (s *Server) ingestUpsertRental(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.ingestInternalError(w, err)
 		return
+	}
+	if rankPresent {
+		if err := s.Store.SetRank(detail.Rental.ID, rank); err != nil {
+			if errors.Is(err, store.ErrInvalidRank) {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+			s.ingestInternalError(w, err)
+			return
+		}
+		detail, err = s.Store.GetDetail(detail.Rental.ID)
+		if err != nil {
+			s.ingestInternalError(w, err)
+			return
+		}
 	}
 	status := http.StatusOK
 	if created {
@@ -529,7 +552,62 @@ func summarizeRental(r models.Rental) ingestRentalSummary {
 		MissingCount:     r.MissingCount,
 		CreatedAt:        r.CreatedAt,
 		UpdatedAt:        r.UpdatedAt,
+		Rank:             r.Rank,
 	}
+}
+
+func (s *Server) ingestPatchRental(w http.ResponseWriter, r *http.Request) {
+	if !strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "application/json") {
+		writeError(w, http.StatusBadRequest, "content type must be application/json")
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	if id == "" || len(id) > ingestMaxID {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	}
+	if _, err := s.Store.GetRental(id); err != nil {
+		if err == sql.ErrNoRows {
+			writeError(w, http.StatusNotFound, "rental not found")
+			return
+		}
+		s.ingestInternalError(w, err)
+		return
+	}
+	var body struct {
+		Rank json.RawMessage `json:"rank"`
+	}
+	if err := decodeStrictJSON(w, r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	rankPresent, rank, err := parseRankJSON(body.Rank)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !rankPresent {
+		writeError(w, http.StatusBadRequest, "rank is required")
+		return
+	}
+	if err := s.Store.SetRank(id, rank); err != nil {
+		if err == sql.ErrNoRows {
+			writeError(w, http.StatusNotFound, "rental not found")
+			return
+		}
+		if errors.Is(err, store.ErrInvalidRank) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		s.ingestInternalError(w, err)
+		return
+	}
+	detail, err := s.Store.GetDetail(id)
+	if err != nil {
+		s.ingestInternalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, sanitizeIngestDetail(detail))
 }
 
 func sanitizeIngestDetail(detail models.RentalDetail) models.RentalDetail {

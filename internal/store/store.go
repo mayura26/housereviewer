@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -17,7 +18,9 @@ type Store struct {
 	DB *sql.DB
 }
 
-const rentalColumns = `id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, inspection_booked, image_url, inspection_times, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at`
+const rentalColumns = `id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, inspection_booked, image_url, inspection_times, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at, rank`
+
+var ErrInvalidRank = errors.New("rank must be at least 1")
 
 func New(db *sql.DB) *Store {
 	return &Store{DB: db}
@@ -28,7 +31,7 @@ func now() string {
 }
 
 func (s *Store) ListRentals() ([]models.Rental, error) {
-	rows, err := s.DB.Query(`SELECT ` + rentalColumns + ` FROM rentals ORDER BY updated_at DESC`)
+	rows, err := s.DB.Query(`SELECT ` + rentalColumns + ` FROM rentals ORDER BY CASE WHEN rank IS NULL THEN 1 ELSE 0 END, rank ASC, updated_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -471,8 +474,116 @@ func (s *Store) Messages(threadID string) ([]models.ChatMessage, error) {
 }
 
 func (s *Store) DeleteRental(id string) error {
-	_, err := s.DB.Exec(`DELETE FROM rentals WHERE id = ?`, id)
-	return err
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM rentals WHERE id = ?`, id); err != nil {
+		return err
+	}
+	if err := compactRanksTx(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) SetRank(id string, rank *int) error {
+	if rank != nil && *rank < 1 {
+		return ErrInvalidRank
+	}
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var exists string
+	if err := tx.QueryRow(`SELECT id FROM rentals WHERE id = ?`, id).Scan(&exists); err != nil {
+		return err
+	}
+
+	ts := now()
+	if _, err := tx.Exec(`UPDATE rentals SET rank = NULL, updated_at = ? WHERE id = ?`, ts, id); err != nil {
+		return err
+	}
+	if err := compactRanksTx(tx); err != nil {
+		return err
+	}
+	if rank == nil {
+		return tx.Commit()
+	}
+
+	var ranked int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM rentals WHERE rank IS NOT NULL`).Scan(&ranked); err != nil {
+		return err
+	}
+	target := *rank
+	if target > ranked+1 {
+		target = ranked + 1
+	}
+
+	rows, err := tx.Query(`SELECT id, rank FROM rentals WHERE rank >= ? ORDER BY rank DESC`, target)
+	if err != nil {
+		return err
+	}
+	type rankedRow struct {
+		id   string
+		rank int
+	}
+	var toShift []rankedRow
+	for rows.Next() {
+		var item rankedRow
+		if err := rows.Scan(&item.id, &item.rank); err != nil {
+			rows.Close()
+			return err
+		}
+		toShift = append(toShift, item)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, item := range toShift {
+		if _, err := tx.Exec(`UPDATE rentals SET rank = ? WHERE id = ?`, item.rank+1, item.id); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`UPDATE rentals SET rank = ?, updated_at = ? WHERE id = ?`, target, ts, id); err != nil {
+		return err
+	}
+	if err := compactRanksTx(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func compactRanksTx(tx *sql.Tx) error {
+	rows, err := tx.Query(`SELECT id FROM rentals WHERE rank IS NOT NULL ORDER BY rank ASC, updated_at DESC`)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for i, id := range ids {
+		if _, err := tx.Exec(`UPDATE rentals SET rank = ? WHERE id = ?`, i+1, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type scanner interface {
@@ -483,8 +594,9 @@ func scanRental(row scanner) (models.Rental, error) {
 	var r models.Rental
 	var hasStudy sql.NullInt64
 	var provisional, inspectionBooked int
+	var rank sql.NullInt64
 	var address, suburb, furnished, availability, lease, title, desc, listingJSON, raw, scrapeErr, inspection, imageURL, inspectionTimes, notes, rec, strengths, concerns sql.NullString
-	err := row.Scan(&r.ID, &r.URL, &r.Source, &address, &suburb, &r.WeeklyRent, &r.Bedrooms, &r.Bathrooms, &r.Parking, &hasStudy, &furnished, &availability, &lease, &r.FloorArea, &title, &desc, &listingJSON, &raw, &r.ScrapeStatus, &scrapeErr, &inspection, &inspectionBooked, &imageURL, &inspectionTimes, &notes, &r.Score, &provisional, &r.UnmetCount, &r.MissingCount, &rec, &strengths, &concerns, &r.CreatedAt, &r.UpdatedAt)
+	err := row.Scan(&r.ID, &r.URL, &r.Source, &address, &suburb, &r.WeeklyRent, &r.Bedrooms, &r.Bathrooms, &r.Parking, &hasStudy, &furnished, &availability, &lease, &r.FloorArea, &title, &desc, &listingJSON, &raw, &r.ScrapeStatus, &scrapeErr, &inspection, &inspectionBooked, &imageURL, &inspectionTimes, &notes, &r.Score, &provisional, &r.UnmetCount, &r.MissingCount, &rec, &strengths, &concerns, &r.CreatedAt, &r.UpdatedAt, &rank)
 	if err != nil {
 		return r, err
 	}
@@ -511,6 +623,10 @@ func scanRental(row scanner) (models.Rental, error) {
 	r.Strengths = strengths.String
 	r.Concerns = concerns.String
 	r.ScoreProvisional = provisional == 1
+	if rank.Valid {
+		v := int(rank.Int64)
+		r.Rank = &v
+	}
 	return r, nil
 }
 

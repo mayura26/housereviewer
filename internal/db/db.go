@@ -89,7 +89,10 @@ func Migrate(db *sql.DB, sqlText string) error {
 	if err := EnsureInspectionBookedColumn(db); err != nil {
 		return err
 	}
-	return EnsureListingMediaColumns(db)
+	if err := EnsureListingMediaColumns(db); err != nil {
+		return err
+	}
+	return EnsureRankColumn(db)
 }
 
 func EnsureInspectionBookedColumn(db *sql.DB) error {
@@ -101,6 +104,10 @@ func EnsureListingMediaColumns(db *sql.DB) error {
 		return err
 	}
 	return ensureColumn(db, `ALTER TABLE rentals ADD COLUMN inspection_times TEXT`, "inspection_times")
+}
+
+func EnsureRankColumn(db *sql.DB) error {
+	return ensureColumn(db, `ALTER TABLE rentals ADD COLUMN rank INTEGER`, "rank")
 }
 
 func ensureColumn(db *sql.DB, stmt, name string) error {
