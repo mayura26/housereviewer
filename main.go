@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"housereviwer/internal/ai"
 	"housereviwer/internal/auth"
@@ -48,14 +49,23 @@ func main() {
 	srv := &httpapi.Server{
 		Store:  store.New(sqlDB),
 		Auth:   auth.New(cfg.AppPassword, cfg.SessionSecret),
+		Ingest: auth.NewIngestTokens(cfg.IngestToken),
 		AI:     ai.New(cfg.OpenAIKey, cfg.OpenAIModel),
 		Static: static,
 		DBMode: mode,
 	}
 
 	addr := "0.0.0.0:" + cfg.Port
+	httpServer := &http.Server{
+		Addr:              addr,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      120 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	log.Printf("house reviewer listening on %s (%s)", addr, mode)
-	if err := http.ListenAndServe(addr, srv.Handler()); err != nil {
+	if err := httpServer.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
 }

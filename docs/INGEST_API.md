@@ -1,0 +1,247 @@
+# House Reviewer Ingestion API
+
+This spec is for an agent that feeds rental properties into House Reviewer. Use HTTPS in production. Authenticate every ingest request with a bearer token. Do not use the browser session cookie.
+
+Base URL: `https://YOUR_HOST`  
+Local example: `http://localhost:8080`
+
+## Authentication
+
+Set `INGEST_TOKEN` on the server. The token must be at least 32 characters. Generate one with:
+
+```bash
+openssl rand -hex 32
+```
+
+Send the token only in the `Authorization` header:
+
+```http
+Authorization: Bearer YOUR_INGEST_TOKEN
+```
+
+Rules:
+
+- Use HTTPS for any non-local host.
+- Never put the token in the URL, query string, cookie, or request body.
+- Do not send `token`, `access_token`, `ingest_token`, `api_key`, or `authorization` query parameters. Those requests are rejected.
+- Keep payloads within the size limits below.
+- If the token leaks, rotate `INGEST_TOKEN` on the server.
+
+If `INGEST_TOKEN` is not configured, ingest routes return `503`.
+
+Missing, malformed, or incorrect tokens return:
+
+```json
+{"error":"unauthorized"}
+```
+
+with HTTP `401`.
+
+## Limits
+
+- JSON body: 256 KiB
+- `listingText`: 64 KiB
+- `url`: 2 KiB
+- `listingDescription` and `notes`: 4 KiB
+- Other short text fields: 512 characters
+- `features`: at most 40 items, 200 characters each
+- About 60 authenticated requests per minute per client IP
+- Repeated failed authentication is rate limited and returns `429`
+
+POST requests must use `Content-Type: application/json`. Unknown JSON fields are rejected.
+
+## Allowed listing URLs
+
+Only these hosts are accepted:
+
+- `realestate.com.au` and its subdomains
+- `domain.com.au` and its subdomains
+
+The URL must be `http` or `https`, must not include credentials, and must use the default port.
+
+## Household requirements
+
+Use these when deciding what to extract. Do not invent missing facts.
+
+- Maximum rent: `$1,200` per week
+- Unfurnished
+- `3` bedrooms, or `2` bedrooms plus `1` study
+- `2` bathrooms
+- Bathtub
+- Air conditioning
+- Secure parking
+
+If a fact is not stated on the listing, omit it. Omitted facts stay `UNKNOWN`. Do not guess `false` or `0`.
+
+## Endpoints
+
+### `GET /api/ingest/health`
+
+Token-protected ping.
+
+```bash
+curl -sS "$BASE_URL/api/ingest/health" \
+  -H "Authorization: Bearer $INGEST_TOKEN"
+```
+
+Response `200`:
+
+```json
+{"ok":true}
+```
+
+### `GET /api/ingest/rentals`
+
+List stored properties. Optional `url` query parameter looks up one listing URL.
+
+```bash
+curl -sS "$BASE_URL/api/ingest/rentals" \
+  -H "Authorization: Bearer $INGEST_TOKEN"
+
+curl -sS "$BASE_URL/api/ingest/rentals?url=https%3A%2F%2Fwww.realestate.com.au%2Fproperty-apartment-nsw-zetland-433597962" \
+  -H "Authorization: Bearer $INGEST_TOKEN"
+```
+
+Response `200` is an array of compact property summaries. Raw listing HTML and extract text are omitted. If `url` is supplied and no match exists, the array is empty.
+
+Call this before creating properties so you can skip or update listings that are already stored.
+
+### `GET /api/ingest/rentals/{id}`
+
+Read one property, including checklist, metrics, flags, and score if present.
+
+```bash
+curl -sS "$BASE_URL/api/ingest/rentals/RENTAL_ID" \
+  -H "Authorization: Bearer $INGEST_TOKEN"
+```
+
+Unknown IDs return `404` with `{"error":"rental not found"}`.
+
+### `POST /api/ingest/rentals`
+
+Create a property, or update the existing property with the same listing URL.
+
+Send structured facts when you already have them. Also send `listingText` when you have the page text. If you send only `url`, the server will try to fetch the listing. Listing sites often block automated fetches, so prefer structured facts plus `listingText`.
+
+```bash
+curl -sS "$BASE_URL/api/ingest/rentals" \
+  -H "Authorization: Bearer $INGEST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+    "address": "930/20 Gadigal Ave, Zetland, NSW 2017",
+    "suburb": "Zetland",
+    "weeklyRent": 1150,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": false,
+    "availability": "Available now",
+    "leaseDuration": "12 months",
+    "floorArea": 95,
+    "hasBathtub": true,
+    "hasAirConditioning": true,
+    "hasSecureParking": true,
+    "hasInternalLaundry": true,
+    "hasBalcony": true,
+    "nbn": "nbn FTTB",
+    "listingTitle": "2 bedder + study with car space",
+    "listingDescription": "Unfurnished apartment with study, bathtub, air conditioning and secure parking.",
+    "features": ["Study", "Built-in wardrobes"],
+    "listingText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\nAvailable now\n2 bedder+Study\n2 bathrooms\nensuite with bath\nAir conditioning\nSecure parking\nUnfurnished"
+  }'
+```
+
+Update the same listing later by posting the same `url` again. Omitted or `null` fields do not wipe stored values.
+
+#### Request fields
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `url` | string | Required. realestate.com.au or domain.com.au listing URL. |
+| `listingText` | string | Optional listing page text. |
+| `address` | string | Optional. |
+| `suburb` | string | Optional. |
+| `weeklyRent` | number | Optional. AUD per week. |
+| `bedrooms` | number | Optional. |
+| `bathrooms` | number | Optional. |
+| `parking` | number | Optional. |
+| `hasStudy` | boolean | Optional. |
+| `furnished` | boolean | Optional. `true` means furnished. |
+| `availability` | string | Optional. |
+| `leaseDuration` | string | Optional. |
+| `floorArea` | number | Optional. Square metres. |
+| `hasBathtub` | boolean | Optional. |
+| `hasAirConditioning` | boolean | Optional. |
+| `hasSecureParking` | boolean | Optional. |
+| `hasInternalLaundry` | boolean | Optional. |
+| `hasBalcony` | boolean | Optional. Also use for courtyard or garden. |
+| `nbn` | string | Optional. |
+| `listingTitle` | string | Optional. |
+| `listingDescription` | string | Optional. |
+| `features` | string array | Optional. |
+| `notes` | string | Optional household notes. |
+| `inspectionDate` | string | Optional. |
+
+Structured values override facts extracted from `listingText` or a fetched page.
+
+#### Response
+
+Create returns `201`. Update returns `200`.
+
+```json
+{
+  "created": true,
+  "detail": {
+    "rental": {
+      "id": "…",
+      "url": "https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+      "address": "930/20 Gadigal Ave, Zetland, NSW 2017",
+      "weeklyRent": 1150,
+      "bedrooms": 2,
+      "bathrooms": 2,
+      "scrapeStatus": "agent",
+      "unmetCount": 0,
+      "missingCount": 12
+    },
+    "checklist": [],
+    "metrics": [],
+    "flags": [],
+    "score": null
+  }
+}
+```
+
+`created` is `true` for a new property and `false` when an existing URL was updated.
+
+Inspection answers already recorded in the app are preserved. This API does not score properties, delete them, or change inspection checklist answers.
+
+If a URL-only fetch is blocked, the property is still saved with `scrapeStatus` of `blocked`. Retry with `listingText` and structured facts.
+
+## Error shapes
+
+All errors are JSON:
+
+```json
+{"error":"message"}
+```
+
+| Status | Meaning |
+| --- | --- |
+| `400` | Invalid JSON, unknown fields, disallowed URL, or a value outside allowed limits |
+| `401` | Missing or invalid bearer token |
+| `404` | Property ID not found |
+| `429` | Rate limit exceeded |
+| `503` | Ingest API is not configured |
+
+Internal extraction or database failures return `500` with `{"error":"request failed"}`.
+
+## Agent workflow
+
+1. `GET /api/ingest/rentals` and note listing URLs already stored.
+2. Open each new realestate.com.au or domain.com.au listing.
+3. Extract only facts that are actually stated.
+4. `POST /api/ingest/rentals` with `url`, structured facts, and `listingText`.
+5. If a listing URL is already stored, post again to the same endpoint to update it.
+6. Leave unknown fields out of the JSON.

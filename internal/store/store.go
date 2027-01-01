@@ -50,6 +50,31 @@ func (s *Store) GetRental(id string) (models.Rental, error) {
 	return scanRental(row)
 }
 
+func (s *Store) FindRentalByURL(urls ...string) (models.Rental, error) {
+	seen := map[string]bool{}
+	var lastErr error
+	for _, rawURL := range urls {
+		rawURL = strings.TrimSpace(rawURL)
+		if rawURL == "" || seen[rawURL] {
+			continue
+		}
+		seen[rawURL] = true
+		row := s.DB.QueryRow(`SELECT id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, inspection_booked, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at FROM rentals WHERE url = ? ORDER BY updated_at DESC LIMIT 1`, rawURL)
+		rental, err := scanRental(row)
+		if err == nil {
+			return rental, nil
+		}
+		lastErr = err
+		if err != sql.ErrNoRows {
+			return models.Rental{}, err
+		}
+	}
+	if lastErr == nil {
+		lastErr = sql.ErrNoRows
+	}
+	return models.Rental{}, lastErr
+}
+
 func (s *Store) GetDetail(id string) (models.RentalDetail, error) {
 	rental, err := s.GetRental(id)
 	if err != nil {

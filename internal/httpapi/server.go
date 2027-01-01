@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+	"sync"
 
 	"housereviwer/internal/ai"
 	"housereviwer/internal/apply"
@@ -19,12 +20,15 @@ import (
 )
 
 type Server struct {
-	Store    *store.Store
-	Auth     *auth.Manager
-	AI       *ai.Client
-	Static   fs.FS
-	DBMode   string
-	SecureCK bool
+	Store       *store.Store
+	Auth        *auth.Manager
+	Ingest      *auth.IngestTokens
+	IngestLimit *rateLimiter
+	AI          *ai.Client
+	Static      fs.FS
+	DBMode      string
+	SecureCK    bool
+	limitOnce   sync.Once
 }
 
 func (s *Server) Handler() http.Handler {
@@ -33,6 +37,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/logout", s.logout)
 	mux.HandleFunc("GET /api/session", s.session)
+
+	ingest := http.NewServeMux()
+	ingest.HandleFunc("GET /api/ingest/health", s.ingestHealth)
+	ingest.HandleFunc("GET /api/ingest/rentals", s.ingestListRentals)
+	ingest.HandleFunc("GET /api/ingest/rentals/{id}", s.ingestGetRental)
+	ingest.HandleFunc("POST /api/ingest/rentals", s.ingestUpsertRental)
+	mux.Handle("/api/ingest/", s.ingestGuard(ingest))
 
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/rentals", s.listRentals)

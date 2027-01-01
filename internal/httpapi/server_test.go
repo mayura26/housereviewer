@@ -7,13 +7,17 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"housereviwer/internal/ai"
 	"housereviwer/internal/auth"
 	"housereviwer/internal/db"
+	"housereviwer/internal/models"
 	"housereviwer/internal/store"
 )
+
+const testIngestToken = "abcdefghijklmnopqrstuvwxyz123456"
 
 func testServer(t *testing.T) *Server {
 	t.Helper()
@@ -34,11 +38,33 @@ func testServer(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	return &Server{
-		Store:  store.New(sqlDB),
-		Auth:   auth.New("pw", "secret"),
-		AI:     ai.New("", "gpt-5.4"),
-		DBMode: "test",
+		Store:       store.New(sqlDB),
+		Auth:        auth.New("pw", "secret"),
+		Ingest:      auth.NewIngestTokens(""),
+		IngestLimit: newRateLimiter(),
+		AI:          ai.New("", "gpt-5.4"),
+		DBMode:      "test",
 	}
+}
+
+func ingestServer(t *testing.T) *Server {
+	t.Helper()
+	srv := testServer(t)
+	srv.Ingest = auth.NewIngestTokens(testIngestToken)
+	return srv
+}
+
+func ingestRequest(method, path, body string) *http.Request {
+	var req *http.Request
+	if body == "" {
+		req = httptest.NewRequest(method, path, nil)
+	} else {
+		req = httptest.NewRequest(method, path, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("Authorization", "Bearer "+testIngestToken)
+	req.RemoteAddr = "203.0.113.10:1234"
+	return req
 }
 
 func TestUnauthorizedAPI(t *testing.T) {
@@ -191,5 +217,239 @@ func TestPatchInspectionBooked(t *testing.T) {
 	}
 	if !detail.Rental.InspectionBooked {
 		t.Fatal("expected detail to keep inspectionBooked true")
+	}
+}
+
+func TestIngestDisabledWithoutToken(t *testing.T) {
+	srv := testServer(t)
+	req := ingestRequest(http.MethodGet, "/api/ingest/health", "")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestIngestAuthRequired(t *testing.T) {
+	srv := ingestServer(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/ingest/health", nil)
+	req.RemoteAddr = "203.0.113.10:1234"
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/ingest/health", nil)
+	req.Header.Set("Authorization", "Bearer wrong-token-wrong-token-wrong-tok")
+	req.RemoteAddr = "203.0.113.10:1234"
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for wrong token, got %d", rec.Code)
+	}
+
+	login := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"password":"pw"}`))
+	login.Header.Set("Content-Type", "application/json")
+	loginRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(loginRec, login)
+	cookie := loginRec.Result().Cookies()[0]
+	req = httptest.NewRequest(http.MethodGet, "/api/ingest/health", nil)
+	req.AddCookie(cookie)
+	req.RemoteAddr = "203.0.113.10:1234"
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected cookie session to be rejected, got %d", rec.Code)
+	}
+
+	req = ingestRequest(http.MethodGet, "/api/ingest/health?token="+testIngestToken, "")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected query token to be rejected, got %d", rec.Code)
+	}
+}
+
+func TestIngestFailedAuthRateLimit(t *testing.T) {
+	srv := ingestServer(t)
+	var last int
+	for i := 0; i < 11; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/api/ingest/health", nil)
+		req.Header.Set("Authorization", "Bearer wrong-token-wrong-token-wrong-tok")
+		req.RemoteAddr = "203.0.113.44:9999"
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		last = rec.Code
+	}
+	if last != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 after repeated failed auth, got %d", last)
+	}
+}
+
+func TestIngestRejectsBadPayloads(t *testing.T) {
+	srv := ingestServer(t)
+
+	req := ingestRequest(http.MethodPost, "/api/ingest/rentals", `{"url":"https://www.realestate.com.au/property-1","unknown":true}`)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected unknown field 400, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = ingestRequest(http.MethodPost, "/api/ingest/rentals", `{"url":"https://example.com/listing","weeklyRent":900}`)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected disallowed url 400, got %d %s", rec.Code, rec.Body.String())
+	}
+
+	huge := `{"url":"https://www.realestate.com.au/property-1","listingText":"` + strings.Repeat("a", ingestMaxBody) + `"}`
+	req = ingestRequest(http.MethodPost, "/api/ingest/rentals", huge)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected oversized body 400, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestIngestCreateUpsertLookupAndPreserveInspection(t *testing.T) {
+	srv := ingestServer(t)
+	payload := `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"address":"930/20 Gadigal Ave, Zetland, NSW 2017",
+		"suburb":"Zetland",
+		"weeklyRent":1150,
+		"bedrooms":2,
+		"bathrooms":2,
+		"parking":1,
+		"hasStudy":true,
+		"furnished":false,
+		"hasBathtub":true,
+		"hasAirConditioning":true,
+		"hasSecureParking":true,
+		"listingText":"930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\n2 bedder+Study\n2 bathrooms"
+	}`
+	req := ingestRequest(http.MethodPost, "/api/ingest/rentals", payload)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `"rawExtract"`) {
+		t.Fatal("ingest response should omit rawExtract")
+	}
+	var created struct {
+		Created bool `json:"created"`
+		Detail  struct {
+			Rental struct {
+				ID           string   `json:"id"`
+				WeeklyRent   *float64 `json:"weeklyRent"`
+				MissingCount int      `json:"missingCount"`
+				RawExtract   string   `json:"rawExtract"`
+			} `json:"rental"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if !created.Created || created.Detail.Rental.ID == "" {
+		t.Fatalf("expected created rental, got %#v", created)
+	}
+	if created.Detail.Rental.WeeklyRent == nil || *created.Detail.Rental.WeeklyRent != 1150 {
+		t.Fatal("expected structured rent to be stored")
+	}
+	if created.Detail.Rental.RawExtract != "" {
+		t.Fatal("expected raw extract to be omitted")
+	}
+
+	if err := srv.Store.SaveChecklist(created.Detail.Rental.ID, []models.ChecklistItem{{
+		Key:    "bathtub",
+		Status: models.StatusPass,
+		Source: "inspection",
+		Note:   "Confirmed at inspection",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	update := `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"weeklyRent":1180,
+		"hasBathtub":false
+	}`
+	req = ingestRequest(http.MethodPost, "/api/ingest/rentals", update)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upsert failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var updated struct {
+		Created bool `json:"created"`
+		Detail  struct {
+			Rental struct {
+				ID         string   `json:"id"`
+				WeeklyRent *float64 `json:"weeklyRent"`
+				Address    string   `json:"address"`
+			} `json:"rental"`
+			Checklist []struct {
+				Key    string `json:"key"`
+				Status string `json:"status"`
+				Source string `json:"source"`
+			} `json:"checklist"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Created {
+		t.Fatal("expected upsert to update the existing rental")
+	}
+	if updated.Detail.Rental.ID != created.Detail.Rental.ID {
+		t.Fatal("expected the same rental id after upsert")
+	}
+	if updated.Detail.Rental.WeeklyRent == nil || *updated.Detail.Rental.WeeklyRent != 1180 {
+		t.Fatal("expected rent to update")
+	}
+	if updated.Detail.Rental.Address == "" {
+		t.Fatal("expected omitted address to be preserved")
+	}
+	foundInspection := false
+	for _, item := range updated.Detail.Checklist {
+		if item.Key == "bathtub" {
+			foundInspection = true
+			if item.Status != "PASS" || item.Source != "inspection" {
+				t.Fatalf("expected inspection bathtub result to survive upsert, got %#v", item)
+			}
+		}
+	}
+	if !foundInspection {
+		t.Fatal("expected bathtub checklist item")
+	}
+
+	req = ingestRequest(http.MethodGet, "/api/ingest/rentals?url=https://www.realestate.com.au/property-apartment-nsw-zetland-433597962", "")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("lookup failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var listed []struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].ID != created.Detail.Rental.ID {
+		t.Fatalf("expected lookup to find stored rental, got %#v", listed)
+	}
+
+	req = ingestRequest(http.MethodGet, "/api/ingest/rentals/"+created.Detail.Rental.ID, "")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("detail failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(rec.Body.String(), `"rawExtract"`) {
+		t.Fatal("detail response should omit rawExtract")
 	}
 }

@@ -1,6 +1,9 @@
 package listings
 
-import "testing"
+import (
+	"net"
+	"testing"
+)
 
 func TestAllowedURL(t *testing.T) {
 	source, _, err := AllowedURL("https://www.realestate.com.au/property-apartment-nsw-zetland-433597962")
@@ -13,6 +16,27 @@ func TestAllowedURL(t *testing.T) {
 	}
 	if _, _, err := AllowedURL("https://example.com/listing"); err == nil {
 		t.Fatal("expected other hosts to be rejected")
+	}
+	if _, _, err := AllowedURL("https://user:pass@www.realestate.com.au/listing"); err == nil {
+		t.Fatal("expected credentialed urls to be rejected")
+	}
+	if _, _, err := AllowedURL("https://www.realestate.com.au:8443/listing"); err == nil {
+		t.Fatal("expected unexpected ports to be rejected")
+	}
+}
+
+func TestPublicIPGuard(t *testing.T) {
+	if isPublicIP(net.ParseIP("127.0.0.1")) {
+		t.Fatal("loopback should be rejected")
+	}
+	if isPublicIP(net.ParseIP("10.0.0.8")) {
+		t.Fatal("private address should be rejected")
+	}
+	if isPublicIP(net.ParseIP("169.254.169.254")) {
+		t.Fatal("link-local metadata address should be rejected")
+	}
+	if !isPublicIP(net.ParseIP("1.1.1.1")) {
+		t.Fatal("expected public address to be allowed")
 	}
 }
 

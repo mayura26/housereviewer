@@ -13,7 +13,7 @@ Personal rental inspection app. Paste a realestate.com.au or domain.com.au listi
 
 ```bash
 cp .env.example .env
-# set APP_PASSWORD, and Turso / OpenAI values when you have them
+# set APP_PASSWORD, INGEST_TOKEN, and Turso / OpenAI values when you have them
 ./run.sh
 ```
 
@@ -32,7 +32,10 @@ Build from the included `Dockerfile`. Set:
 - `OPENAI_API_KEY`
 - `TURSO_DATABASE_URL`
 - `TURSO_AUTH_TOKEN`
+- `INGEST_TOKEN` (at least 32 characters; generate with `openssl rand -hex 32`)
 - `PORT` (Coolify usually injects this)
+
+Serve the app over HTTPS in production. Keep `INGEST_TOKEN` out of git and rotate it if it leaks.
 
 Health check: `/api/health`
 
@@ -41,3 +44,7 @@ Health check: `/api/health`
 Only realestate.com.au and domain.com.au URLs are accepted. If a site blocks the automated fetch, paste the listing text and the same extraction path continues.
 
 Missing facts stay `UNKNOWN`. They are never treated as a pass or a fail.
+
+## Agent ingestion API
+
+An external agent can create or update properties through the token-authenticated ingest API. Hand the agent [`docs/INGEST_API.md`](docs/INGEST_API.md). The token is `INGEST_TOKEN` and must be sent as `Authorization: Bearer …`.

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"golang.org/x/net/html"
 )
@@ -22,14 +21,27 @@ type FetchResult struct {
 }
 
 func AllowedURL(raw string) (source string, parsed *url.URL, err error) {
-	parsed, err = url.Parse(strings.TrimSpace(raw))
+	raw = strings.TrimSpace(raw)
+	if len(raw) > 2048 {
+		return "", nil, fmt.Errorf("url is too long")
+	}
+	parsed, err = url.Parse(raw)
 	if err != nil {
 		return "", nil, fmt.Errorf("invalid url")
 	}
 	if parsed.Scheme != "http" && parsed.Scheme != "https" {
 		return "", nil, fmt.Errorf("url must be http or https")
 	}
+	if parsed.User != nil {
+		return "", nil, fmt.Errorf("url must not include credentials")
+	}
+	if port := parsed.Port(); port != "" && port != "80" && port != "443" {
+		return "", nil, fmt.Errorf("url must use the default http or https port")
+	}
 	host := strings.ToLower(parsed.Hostname())
+	if host == "" {
+		return "", nil, fmt.Errorf("invalid url")
+	}
 	switch {
 	case host == "realestate.com.au" || strings.HasSuffix(host, ".realestate.com.au"):
 		return "realestate.com.au", parsed, nil
@@ -45,7 +57,10 @@ func Fetch(rawURL string) FetchResult {
 	if err != nil {
 		return FetchResult{URL: rawURL, Error: err.Error()}
 	}
-	client := &http.Client{Timeout: 20 * time.Second}
+	if _, err := assertSafeFetchURL(parsed.String()); err != nil {
+		return FetchResult{URL: rawURL, Source: source, Blocked: true, Error: "listing page could not be read automatically; paste the listing text to continue"}
+	}
+	client := listingHTTPClient()
 	req, err := http.NewRequest(http.MethodGet, parsed.String(), nil)
 	if err != nil {
 		return FetchResult{URL: rawURL, Source: source, Error: err.Error()}

@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+const MinIngestTokenLength = 32
+
 type Config struct {
 	Port          string
 	AppPassword   string
@@ -15,6 +17,7 @@ type Config struct {
 	TursoURL      string
 	TursoToken    string
 	LocalDBPath   string
+	IngestToken   string
 }
 
 func Load() (Config, error) {
@@ -27,12 +30,16 @@ func Load() (Config, error) {
 		TursoURL:      os.Getenv("TURSO_DATABASE_URL"),
 		TursoToken:    os.Getenv("TURSO_AUTH_TOKEN"),
 		LocalDBPath:   getenv("LOCAL_DB_PATH", "data/housereviwer.db"),
+		IngestToken:   strings.TrimSpace(os.Getenv("INGEST_TOKEN")),
 	}
 	if strings.TrimSpace(cfg.AppPassword) == "" {
 		return cfg, fmt.Errorf("APP_PASSWORD is required")
 	}
 	if strings.TrimSpace(cfg.SessionSecret) == "" {
 		cfg.SessionSecret = cfg.AppPassword + "-session"
+	}
+	if cfg.IngestToken != "" && len(cfg.IngestToken) < MinIngestTokenLength {
+		return cfg, fmt.Errorf("INGEST_TOKEN must be at least %d characters", MinIngestTokenLength)
 	}
 	return cfg, nil
 }
