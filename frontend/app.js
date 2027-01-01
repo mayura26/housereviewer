@@ -64,7 +64,7 @@ function rankLabel(rental) {
   return rental?.rank == null ? "Unranked" : `Rank ${rental.rank}`;
 }
 
-function rankControlHTML(rental, rentals) {
+function rankControlHTML(rental, rentals, disabled = false) {
   const max = rankLimit(rental, rentals);
   const options = [`<option value=""${rental?.rank == null ? " selected" : ""}>Unranked</option>`];
   for (let n = 1; n <= max; n++) {
@@ -72,7 +72,7 @@ function rankControlHTML(rental, rentals) {
   }
   return `<label class="rank-control" data-rank-control="${escapeHTML(rental.id)}">
     <span>Household rank</span>
-    <select data-rank="${escapeHTML(rental.id)}" aria-label="Household rank for ${escapeHTML(rental.address || rental.listingTitle || "listing")}">${options.join("")}</select>
+    <select data-rank="${escapeHTML(rental.id)}" aria-label="Household rank for ${escapeHTML(rental.address || rental.listingTitle || "listing")}" ${disabled ? "disabled" : ""}>${options.join("")}</select>
   </label>`;
 }
 
@@ -253,6 +253,8 @@ class HrApp extends HTMLElement {
       matrixMode: "scan",
       matrixRows: [],
       matrixError: "",
+      pendingAction: null,
+      booting: true,
     };
     this.searchTimer = null;
     this.searchCaret = null;
@@ -263,6 +265,9 @@ class HrApp extends HTMLElement {
 
   async connectedCallback() {
     document.addEventListener("keydown", this.processKeyHandler);
+    this.state.booting = true;
+    this.state.pendingAction = { key: "boot", label: "Opening ledger" };
+    this.render();
     try {
       const session = await api.session();
       this.state.authed = session.authenticated;
@@ -270,6 +275,8 @@ class HrApp extends HTMLElement {
     } catch (err) {
       this.state.error = err.message;
     }
+    this.state.booting = false;
+    this.state.pendingAction = null;
     this.render();
   }
 
@@ -314,6 +321,42 @@ class HrApp extends HTMLElement {
     input.setSelectionRange(start, end);
   }
 
+  pendingBusy() {
+    return !!this.state.pendingAction;
+  }
+
+  pendingIs(...keys) {
+    const key = this.state.pendingAction?.key;
+    if (!key) return false;
+    return keys.some((item) => key === item || key.startsWith(`${item}:`));
+  }
+
+  disabledAttr(force = false) {
+    return force || this.pendingBusy() ? "disabled" : "";
+  }
+
+  loadingPillHTML(...keys) {
+    const pending = this.state.pendingAction;
+    if (!pending) return "";
+    if (keys.length && !this.pendingIs(...keys)) return "";
+    return `<span class="loading-pill" role="status" aria-live="polite"><span class="loading-pill-dot" aria-hidden="true"></span>${escapeHTML(pending.label)}</span>`;
+  }
+
+  async withPending(key, label, work) {
+    if (this.state.pendingAction) return;
+    this.state.pendingAction = { key, label };
+    this.state.error = "";
+    this.render();
+    try {
+      await work();
+    } catch (err) {
+      this.state.error = err.message || "Request failed";
+    } finally {
+      this.state.pendingAction = null;
+      this.render();
+    }
+  }
+
   async refresh() {
     this.state.rentals = await api.rentals();
     if (this.state.selectedId) {
@@ -339,17 +382,24 @@ class HrApp extends HTMLElement {
   }
 
   async setBoardLayout(layout) {
+    if (layout === this.state.boardLayout || this.pendingBusy()) return;
     this.state.boardLayout = layout;
-    if (layout === "matrix") await this.loadMatrix();
-    this.render();
+    if (layout !== "matrix") {
+      this.render();
+      return;
+    }
+    await this.withPending("matrix", "Loading matrix", async () => {
+      await this.loadMatrix();
+    });
   }
 
   async openRental(id) {
-    this.state.selectedId = id;
-    this.state.detail = await api.rental(id);
-    this.state.view = "dossier";
-    this.state.openDossierSections = [];
-    this.render();
+    await this.withPending("open", "Opening dossier", async () => {
+      this.state.selectedId = id;
+      this.state.detail = await api.rental(id);
+      this.state.view = "dossier";
+      this.state.openDossierSections = [];
+    });
   }
 
   isDossierSectionOpen(id) {
@@ -370,55 +420,66 @@ class HrApp extends HTMLElement {
 
   async setInspectionBooked(booked) {
     if (!this.state.selectedId) return;
-    this.state.detail = await api.patchRental(this.state.selectedId, { inspectionBooked: booked });
-    await this.refresh();
-    this.render();
+    await this.withPending("booked", "Saving inspection", async () => {
+      this.state.detail = await api.patchRental(this.state.selectedId, { inspectionBooked: booked });
+      await this.refresh();
+    });
   }
 
   async setRank(id, value) {
     const rank = value === "" ? null : Number(value);
-    await api.patchRental(id, { rank });
-    await this.refresh();
-    this.render();
+    await this.withPending("rank", "Saving rank", async () => {
+      await api.patchRental(id, { rank });
+      await this.refresh();
+    });
   }
 
   render() {
     this.captureSearchCaret();
+    if (this.state.booting) {
+      this.innerHTML = `<div class="login-wrap"><div class="login-card boot-card">
+        <div class="kicker">Inspection desk</div>
+        <h1>House Reviewer</h1>
+        ${this.loadingPillHTML("boot")}
+      </div></div>`;
+      return;
+    }
     if (!this.state.authed) {
       this.innerHTML = `<div class="login-wrap"><form class="login-card" id="login-form">
         <div class="kicker">Inspection desk</div>
         <h1>House Reviewer</h1>
         <p>A field notebook for apartments you are actually going to stand inside.</p>
         <label>Password</label>
-        <input type="password" name="password" autocomplete="current-password" />
+        <input type="password" name="password" autocomplete="current-password" ${this.disabledAttr()} />
         <p class="error">${this.state.error || ""}</p>
-        <button class="btn copper" type="submit">Open the ledger</button>
+        <div class="row">
+          <button class="btn copper" type="submit" ${this.disabledAttr()}>Open the ledger</button>
+          ${this.loadingPillHTML("login")}
+        </div>
       </form></div>`;
       this.querySelector("#login-form").addEventListener("submit", async (e) => {
         e.preventDefault();
-        this.state.error = "";
-        try {
-          await api.login(new FormData(e.target).get("password"));
+        const password = new FormData(e.target).get("password");
+        await this.withPending("login", "Opening ledger", async () => {
+          await api.login(password);
           this.state.authed = true;
           await this.refresh();
-        } catch (err) {
-          this.state.error = err.message;
-        }
-        this.render();
+        });
       });
       return;
     }
 
     const matrixBoard = this.state.view === "board" && this.state.boardLayout === "matrix";
-    this.innerHTML = `<div class="shell${matrixBoard ? " matrix-board" : ""}">
+    this.innerHTML = `<div class="shell${matrixBoard ? " matrix-board" : ""}${this.pendingBusy() ? " is-pending" : ""}">
       <header class="topbar">
         <div class="brand">House Reviewer<span>Rental inspection dossier</span></div>
         <div class="desktop-nav row">
           ${this.navButtons()}
-          <button class="btn secondary" id="logout">Logout</button>
+          <button class="btn secondary" id="logout" ${this.disabledAttr()}>Logout</button>
+          ${this.loadingPillHTML("logout")}
         </div>
       </header>
-      <main class="main">${this.viewHTML()}</main>
+      <main class="main">${this.state.error && this.state.view !== "add" ? `<p class="error">${escapeHTML(this.state.error)}</p>` : ""}${this.viewHTML()}</main>
       <nav class="bottom-nav">${this.navButtons()}</nav>
       ${this.processDialogHTML()}
     </div>`;
@@ -456,7 +517,7 @@ class HrApp extends HTMLElement {
             <h3>${r.address || r.listingTitle || "Untitled listing"}</h3>
             <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath</div>
             ${r.inspectionTimes?.length ? `<div class="meta">${escapeHTML(inspectionTimesLabel(r))}</div>` : ""}
-            ${rankControlHTML(r, this.state.rentals)}
+            ${rankControlHTML(r, this.state.rentals, this.pendingBusy())}
           </div>
           ${stamp(r.score, r.scoreProvisional)}
         </div>
@@ -466,19 +527,21 @@ class HrApp extends HTMLElement {
 
     const selected = this.state.detail ? this.dossierInner(this.state.detail) : `<div class="panel" style="padding:18px">Select an apartment to read the flags, checklist, and score.</div>`;
     const matrix = this.state.boardLayout === "matrix";
-    const busy = this.state.processRun?.running ? "disabled" : "";
+    const busy = this.state.processRun?.running || this.pendingBusy() ? "disabled" : "";
     return `<div class="board-toolbar">
         <div class="row" style="justify-content:space-between">
           <h2>Viewing board</h2>
           <div class="row">
             <button class="btn" id="process-all" ${busy}>Process all</button>
+            ${this.loadingPillHTML("process-all", "open", "rank")}
           </div>
         </div>
         <div class="board-view-toggle" role="group" aria-label="Board layout">
-          <button type="button" class="status-btn ${matrix ? "" : "active"}" data-board-layout="cards">Cards</button>
-          <button type="button" class="status-btn ${matrix ? "active" : ""}" data-board-layout="matrix">Matrix</button>
+          <button type="button" class="status-btn ${matrix ? "" : "active"}" data-board-layout="cards" ${this.disabledAttr()}>Cards</button>
+          <button type="button" class="status-btn ${matrix ? "active" : ""}" data-board-layout="matrix" ${this.disabledAttr()}>Matrix</button>
           ${matrix ? `<button type="button" class="status-btn ${this.state.matrixMode === "scan" ? "active" : ""}" data-matrix-mode="scan">Scan</button>
           <button type="button" class="status-btn ${this.state.matrixMode === "full" ? "active" : ""}" data-matrix-mode="full">All checklist</button>` : ""}
+          ${this.loadingPillHTML("matrix")}
         </div>
         <label class="board-search">
           <span>Search properties</span>
@@ -492,6 +555,9 @@ class HrApp extends HTMLElement {
   }
 
   matrixHTML() {
+    if (this.pendingIs("matrix")) {
+      return `<div class="panel loading-panel">${this.loadingPillHTML("matrix")}</div>`;
+    }
     if (this.state.matrixError) return `<div class="panel" style="padding:18px">${escapeHTML(this.state.matrixError)}</div>`;
     const visible = (this.state.matrixRows || []).filter((row) => rentalMatchesSearch(row.rental, this.state.searchQuery));
     if (!this.state.rentals.length) return `<div class="panel" style="padding:18px">No apartments yet. Add a listing URL to start the dossier.</div>`;
@@ -582,7 +648,10 @@ class HrApp extends HTMLElement {
         <label>Listing text, if the fetch is blocked</label>
         <textarea name="pastedText" placeholder="Paste the address, rent, features, and description"></textarea>
         <p class="error">${this.state.error || ""}</p>
-        <button class="btn copper" ${this.state.busy ? "disabled" : ""}>${this.state.busy ? "Reading listing…" : "Build dossier"}</button>
+        <div class="row">
+          <button class="btn copper" ${this.state.busy || this.pendingBusy() ? "disabled" : ""}>${this.state.busy || this.pendingIs("add") ? "Reading listing…" : "Build dossier"}</button>
+          ${this.loadingPillHTML("add")}
+        </div>
       </form>
     </section>`;
   }
@@ -590,10 +659,11 @@ class HrApp extends HTMLElement {
   metricHTML(metric) {
     const ideal = metric.ideal ? `<small>${escapeHTML(metric.ideal)}</small>` : "";
     if (metric.kind === "choice" && (metric.options || []).length) {
-      const buttons = metric.options.map((option) => `<button type="button" class="status-btn ${metric.value === option ? "active" : ""}" data-metric-choice="${escapeHTML(metric.key)}" data-value="${escapeHTML(option)}">${escapeHTML(option)}</button>`).join("");
+      const buttons = metric.options.map((option) => `<button type="button" class="status-btn ${metric.value === option ? "active" : ""}" data-metric-choice="${escapeHTML(metric.key)}" data-value="${escapeHTML(option)}" ${this.disabledAttr()}>${escapeHTML(option)}</button>`).join("");
+      const choicePill = this.state.pendingAction?.key === `metric:${metric.key}` ? this.loadingPillHTML() : "";
       return `<div class="metric metric-choice">
         <span>${escapeHTML(metric.label)}</span>
-        <div class="status-btns">${buttons}</div>
+        <div class="status-btns">${buttons}${choicePill}</div>
         ${ideal}
       </div>`;
     }
@@ -601,7 +671,7 @@ class HrApp extends HTMLElement {
     let inputType = "text";
     if (metric.kind === "number") inputType = "number";
     if (metric.kind === "date" && (value === "" || /^\d{4}-\d{2}-\d{2}$/.test(value))) inputType = "date";
-    return `<label class="metric">${escapeHTML(metric.label)}<input data-metric="${escapeHTML(metric.key)}" type="${inputType}" value="${escapeHTML(value)}" />${ideal}</label>`;
+    return `<label class="metric">${escapeHTML(metric.label)}<input data-metric="${escapeHTML(metric.key)}" type="${inputType}" value="${escapeHTML(value)}" ${this.disabledAttr()} />${ideal}</label>`;
   }
 
   dossierHTML() {
@@ -628,7 +698,8 @@ class HrApp extends HTMLElement {
           <div class="meta">${item.note || (item.inspectionOnly ? "Verify at inspection" : "From listing if stated")}</div>
         </div>
         <div class="status-btns">
-          ${["PASS", "FAIL", "UNKNOWN"].map((st) => `<button class="status-btn ${st.toLowerCase()} ${item.status === st ? "active" : ""}" data-key="${item.key}" data-status="${st}">${st[0]}</button>`).join("")}
+          ${["PASS", "FAIL", "UNKNOWN"].map((st) => `<button class="status-btn ${st.toLowerCase()} ${item.status === st ? "active" : ""}" data-key="${item.key}" data-status="${st}" ${this.disabledAttr()}>${st[0]}</button>`).join("")}
+          ${this.state.pendingAction?.key === `checklist:${item.key}` ? this.loadingPillHTML() : ""}
         </div>
       </div>`).join(""),
     )).join("");
@@ -636,7 +707,10 @@ class HrApp extends HTMLElement {
     const pasteBox = r.scrapeStatus === "blocked" ? `<form id="paste-form" class="notice grid">
       <strong>The listing page could not be read automatically.</strong>
       <textarea name="pastedText" placeholder="Paste the listing text"></textarea>
-      <button class="btn">Extract from pasted text</button>
+      <div class="row">
+        <button class="btn" ${this.disabledAttr()}>Extract from pasted text</button>
+        ${this.loadingPillHTML("paste")}
+      </div>
     </form>` : "";
 
     return `<article class="dossier">
@@ -646,7 +720,8 @@ class HrApp extends HTMLElement {
           <div class="kicker">${r.source} · ${r.scrapeStatus}${r.rank != null ? ` · Rank ${r.rank}` : ""}</div>
           <h2>${r.address || r.listingTitle || "Apartment dossier"}</h2>
           <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath · ${studyLabel(r)}</div>
-          ${rankControlHTML(r, this.state.rentals)}
+          ${rankControlHTML(r, this.state.rentals, this.pendingBusy())}
+          ${this.loadingPillHTML("rank")}
           <div class="chips">${chips(r)}</div>
           ${inspectionTimesHTML(r)}
           <p>${r.listingDescription ? r.listingDescription.slice(0, 420) : ""}</p>
@@ -662,25 +737,33 @@ class HrApp extends HTMLElement {
         ${missing.length ? `<ul class="flag-list">${missing.map((f) => `<li><strong>${f.label}</strong>${f.reason}</li>`).join("")}</ul>` : `<p>No missing information flagged.</p>`}
       `)}
       <div class="row">
-        <button class="btn copper" id="process-one">Process score</button>
+        <button class="btn copper" id="process-one" ${this.disabledAttr()}>Process score</button>
         <a class="btn secondary" href="${r.url}" target="_blank" rel="noreferrer">Open listing</a>
+        ${this.loadingPillHTML("process-one")}
       </div>
       ${r.recommendation ? `<p class="notice">${r.recommendation}</p>` : ""}
       ${this.dossierCard("metrics", "Key metrics", metricsSummary(detail.metrics), `
         <div class="metrics">${(detail.metrics || []).map((m) => this.metricHTML(m)).join("")}</div>
-        <button class="btn secondary" id="save-metrics">Save metrics</button>
+        <div class="row">
+          <button class="btn secondary" id="save-metrics" ${this.disabledAttr()}>Save metrics</button>
+          ${this.loadingPillHTML("save-metrics")}
+        </div>
       `)}
       ${this.dossierCard("notes", "Inspection notes", notesSummary(r), `
         <div class="booked-toggle">
           <span class="kicker">Inspection booked</span>
           <div class="status-btns">
-            <button class="status-btn pass ${r.inspectionBooked ? "active" : ""}" id="booked-on" type="button">On</button>
-            <button class="status-btn unknown ${r.inspectionBooked ? "" : "active"}" id="booked-off" type="button">Off</button>
+            <button class="status-btn pass ${r.inspectionBooked ? "active" : ""}" id="booked-on" type="button" ${this.disabledAttr()}>On</button>
+            <button class="status-btn unknown ${r.inspectionBooked ? "" : "active"}" id="booked-off" type="button" ${this.disabledAttr()}>Off</button>
+            ${this.loadingPillHTML("booked")}
           </div>
         </div>
-        <input id="inspection-date" type="date" value="${r.inspectionDate || ""}" />
-        <textarea id="notes">${r.notes || ""}</textarea>
-        <button class="btn secondary" id="save-notes">Save notes</button>
+        <input id="inspection-date" type="date" value="${r.inspectionDate || ""}" ${this.disabledAttr()} />
+        <textarea id="notes" ${this.disabledAttr()}>${r.notes || ""}</textarea>
+        <div class="row">
+          <button class="btn secondary" id="save-notes" ${this.disabledAttr()}>Save notes</button>
+          ${this.loadingPillHTML("save-notes")}
+        </div>
       `)}
       ${checklist}
     </article>`;
@@ -691,7 +774,10 @@ class HrApp extends HTMLElement {
     return `<section>
       <h2>Compare apartments</h2>
       <div class="chips">${this.state.rentals.map((r) => `<button class="chip ${this.state.compareIds.includes(r.id) ? "pass" : ""}" data-compare="${r.id}">${r.address || r.listingTitle || "Listing"}</button>`).join("")}</div>
-      <div class="row" style="margin:12px 0"><button class="btn" id="process-all" ${this.state.processRun?.running ? "disabled" : ""}>Process all</button></div>
+      <div class="row" style="margin:12px 0">
+        <button class="btn" id="process-all" ${this.state.processRun?.running || this.pendingBusy() ? "disabled" : ""}>Process all</button>
+        ${this.loadingPillHTML("process-all")}
+      </div>
       ${selected.length < 2 ? `<p>Select at least two apartments.</p>` : `<table class="compare-table">
         <thead><tr><th></th>${selected.map((r) => `<th>${r.address || "Listing"}</th>`).join("")}</tr></thead>
         <tbody>
@@ -714,8 +800,11 @@ class HrApp extends HTMLElement {
         <div class="chips">${this.state.rentals.map((r) => `<button class="chip ${this.state.compareIds.includes(r.id) ? "pass" : ""}" data-compare="${r.id}">${r.address || "Listing"}</button>`).join("")}</div>
         <div class="chat-log" id="chat-log">${this.state.chatMessages.map((m) => `<div class="bubble ${m.role}">${escapeHTML(m.content)}</div>`).join("") || "<p>Ask which apartment is stronger, or what still needs checking.</p>"}</div>
         <form id="chat-form" class="grid" style="margin-top:12px">
-          <textarea name="message" placeholder="Compare Zetland and the Domain listing against the checklist">${this.state.chatDraft}</textarea>
-          <button class="btn copper">Send</button>
+          <textarea name="message" placeholder="Compare Zetland and the Domain listing against the checklist" ${this.disabledAttr()}>${this.state.chatDraft}</textarea>
+          <div class="row">
+            <button class="btn copper" ${this.disabledAttr()}>Send</button>
+            ${this.loadingPillHTML("chat")}
+          </div>
         </form>
       </section>
       <aside class="chat-rail panel" style="padding:18px">
@@ -770,7 +859,7 @@ class HrApp extends HTMLElement {
   }
 
   async startProcessAll() {
-    if (this.state.processRun?.running) return;
+    if (this.state.processRun?.running || this.pendingBusy()) return;
     const items = (this.state.rentals || []).map((rental) => ({
       id: rental.id,
       label: rentalTitle(rental),
@@ -787,6 +876,7 @@ class HrApp extends HTMLElement {
         ? `Queued ${items.length} apartment${items.length === 1 ? "" : "s"}`
         : "No apartments to process.",
     };
+    this.state.pendingAction = items.length ? { key: "process-all", label: "Scoring apartments" } : null;
     this.render();
     if (!items.length) return;
 
@@ -819,16 +909,18 @@ class HrApp extends HTMLElement {
     } catch (err) {
       this.state.error = err.message;
     }
+    this.state.pendingAction = null;
     this.render();
   }
 
   bind() {
     this.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => this.setView(btn.dataset.view)));
     this.querySelector("#logout")?.addEventListener("click", async () => {
-      await api.logout();
-      this.clearSearchTimer();
-      this.state.authed = false;
-      this.render();
+      await this.withPending("logout", "Signing out", async () => {
+        await api.logout();
+        this.clearSearchTimer();
+        this.state.authed = false;
+      });
     });
     this.querySelector("#board-search")?.addEventListener("input", (e) => {
       this.state.searchDraft = e.target.value;
@@ -847,12 +939,7 @@ class HrApp extends HTMLElement {
       select.addEventListener("click", (e) => e.stopPropagation());
       select.addEventListener("change", async (e) => {
         e.stopPropagation();
-        try {
-          await this.setRank(select.dataset.rank, select.value);
-        } catch (err) {
-          this.state.error = err.message;
-          this.render();
-        }
+        await this.setRank(select.dataset.rank, select.value);
       });
     });
     this.querySelectorAll("img.listing-photo").forEach((img) => img.addEventListener("error", () => img.remove()));
@@ -878,56 +965,58 @@ class HrApp extends HTMLElement {
     this.querySelector("#add-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
+      if (this.pendingBusy()) return;
       this.state.busy = true;
-      this.state.error = "";
-      this.render();
-      try {
+      await this.withPending("add", "Reading listing", async () => {
         const detail = await api.create(fd.get("url"), fd.get("pastedText"));
         this.state.selectedId = detail.rental.id;
         this.state.detail = detail;
         this.state.openDossierSections = [];
         await this.refresh();
         this.state.view = "dossier";
-      } catch (err) {
-        this.state.error = err.message;
-      }
+      });
       this.state.busy = false;
       this.render();
     });
     this.querySelector("#paste-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const text = new FormData(e.target).get("pastedText");
-      this.state.detail = await api.paste(this.state.selectedId, text);
-      await this.refresh();
-      this.render();
+      await this.withPending("paste", "Extracting listing", async () => {
+        this.state.detail = await api.paste(this.state.selectedId, text);
+        await this.refresh();
+      });
     });
     this.querySelector("#process-one")?.addEventListener("click", async () => {
-      this.state.detail = await api.processOne(this.state.selectedId);
-      await this.refresh();
-      this.render();
+      await this.withPending("process-one", "Scoring apartment", async () => {
+        this.state.detail = await api.processOne(this.state.selectedId);
+        await this.refresh();
+      });
     });
     this.querySelectorAll("[data-key]").forEach((btn) => btn.addEventListener("click", async () => {
-      this.state.detail = await api.patchChecklist(this.state.selectedId, [{ key: btn.dataset.key, status: btn.dataset.status, source: "inspection" }]);
-      await this.refresh();
-      this.render();
+      await this.withPending(`checklist:${btn.dataset.key}`, "Saving checklist", async () => {
+        this.state.detail = await api.patchChecklist(this.state.selectedId, [{ key: btn.dataset.key, status: btn.dataset.status, source: "inspection" }]);
+        await this.refresh();
+      });
     }));
     this.querySelector("#save-metrics")?.addEventListener("click", async () => {
       const metrics = [...this.querySelectorAll("[data-metric]")].map((input) => ({ key: input.dataset.metric, value: input.value }));
-      this.state.detail = await api.patchMetrics(this.state.selectedId, metrics);
-      this.render();
+      await this.withPending("save-metrics", "Saving metrics", async () => {
+        this.state.detail = await api.patchMetrics(this.state.selectedId, metrics);
+      });
     });
     this.querySelectorAll("[data-metric-choice]").forEach((btn) => btn.addEventListener("click", async () => {
       const key = btn.dataset.metricChoice;
       const value = btn.classList.contains("active") ? "" : btn.dataset.value;
-      this.state.detail = await api.patchMetrics(this.state.selectedId, [{ key, value }]);
-      this.render();
+      await this.withPending(`metric:${key}`, "Saving metric", async () => {
+        this.state.detail = await api.patchMetrics(this.state.selectedId, [{ key, value }]);
+      });
     }));
     this.querySelector("#save-notes")?.addEventListener("click", async () => {
-      this.state.detail = await api.patchRental(this.state.selectedId, {
-        inspectionDate: this.querySelector("#inspection-date").value,
-        notes: this.querySelector("#notes").value,
+      const inspectionDate = this.querySelector("#inspection-date").value;
+      const notes = this.querySelector("#notes").value;
+      await this.withPending("save-notes", "Saving notes", async () => {
+        this.state.detail = await api.patchRental(this.state.selectedId, { inspectionDate, notes });
       });
-      this.render();
     });
     this.querySelector("#booked-on")?.addEventListener("click", () => this.setInspectionBooked(true));
     this.querySelector("#booked-off")?.addEventListener("click", () => this.setInspectionBooked(false));
@@ -947,39 +1036,48 @@ class HrApp extends HTMLElement {
     }));
     this.querySelector("#chat-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (this.pendingBusy()) return;
       const message = new FormData(e.target).get("message");
       this.state.chatMessages.push({ role: "user", content: message });
       this.state.chatDraft = "";
-      this.render();
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, rentalIds: this.state.compareIds }),
-      });
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let assistant = { role: "assistant", content: "" };
-      this.state.chatMessages.push(assistant);
-      let buffer = "";
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const parts = buffer.split("\n");
-        buffer = parts.pop() || "";
-        for (const line of parts) {
-          if (!line.startsWith("data: ")) continue;
+      await this.withPending("chat", "Sending", async () => {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message, rentalIds: this.state.compareIds }),
+        });
+        if (!res.ok) {
+          const text = await res.text();
+          let error = "Request failed";
           try {
-            const payload = JSON.parse(line.slice(6));
-            if (payload.delta) assistant.content += payload.delta;
+            error = JSON.parse(text).error || error;
           } catch {}
+          throw new Error(error);
         }
-        this.render();
-      }
-      await this.refresh();
-      this.state.view = "chat";
-      this.render();
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let assistant = { role: "assistant", content: "" };
+        this.state.chatMessages.push(assistant);
+        let buffer = "";
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const parts = buffer.split("\n");
+          buffer = parts.pop() || "";
+          for (const line of parts) {
+            if (!line.startsWith("data: ")) continue;
+            try {
+              const payload = JSON.parse(line.slice(6));
+              if (payload.delta) assistant.content += payload.delta;
+            } catch {}
+          }
+          this.render();
+        }
+        await this.refresh();
+        this.state.view = "chat";
+      });
     });
   }
 }

@@ -42,7 +42,7 @@ h1, h2, h3, .brand {
   letter-spacing: -0.03em;
 }
 
-.kicker, .nav-label, .chip, button, .meta, label, .status-btn {
+.kicker, .nav-label, .chip, .loading-pill, button, .meta, label, .status-btn {
   font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -125,7 +125,7 @@ textarea { min-height: 140px; resize: vertical; }
 }
 .btn.secondary { background: transparent; color: var(--ink); }
 .btn.copper { background: var(--copper); border-color: var(--copper); }
-.btn:disabled { opacity: 0.5; cursor: wait; }
+.btn:disabled, .status-btn:disabled, select:disabled, input:disabled, textarea:disabled { opacity: 0.5; cursor: wait; }
 
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .grid { display: grid; gap: 14px; }
@@ -140,6 +140,7 @@ textarea { min-height: 140px; resize: vertical; }
 .board-view-toggle {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .board-view-toggle .status-btn {
@@ -202,6 +203,38 @@ textarea { min-height: 140px; resize: vertical; }
 .chip.pass { color: var(--moss); }
 .chip.booked { color: var(--copper-deep); }
 .chip.rank { color: var(--copper-deep); }
+
+.loading-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid currentColor;
+  padding: 3px 8px;
+  font-size: 0.78rem;
+  color: var(--copper-deep);
+  white-space: nowrap;
+}
+.loading-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: 0 0 auto;
+}
+.loading-panel {
+  padding: 18px;
+  display: flex;
+  align-items: center;
+}
+.boot-card {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.shell.is-pending .card,
+.shell.is-pending .matrix-table tbody tr {
+  pointer-events: none;
+}
 
 .rank-control {
   display: grid;
@@ -338,7 +371,7 @@ textarea { min-height: 140px; resize: vertical; }
   padding: 12px 0;
   border-top: 1px solid var(--line);
 }
-.status-btns { display: flex; gap: 6px; }
+.status-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .status-btn {
   min-width: 44px;
   min-height: 44px;
@@ -498,6 +531,12 @@ textarea { min-height: 140px; resize: vertical; }
 
 @media (prefers-reduced-motion: no-preference) {
   .dossier-card[open] .dossier-card-body { animation: rise 0.22s ease both; }
+  .loading-pill-dot { animation: loading-pill-pulse 0.9s ease-in-out infinite; }
+}
+
+@keyframes loading-pill-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1); }
 }
 
 @media (min-width: 900px) {
