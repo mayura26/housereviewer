@@ -101,6 +101,10 @@ func HeuristicExtract(text string) models.ListingFacts {
 			facts.ListingTitle = line
 		}
 	}
+	facts.InspectionTimes = ExtractInspectionTimesFromText(text)
+	if imageURL := firstAllowedImageURL(text); imageURL != "" {
+		facts.ImageURL = imageURL
+	}
 	return facts
 }
 
@@ -165,6 +169,14 @@ func MergeFacts(base, overlay models.ListingFacts) models.ListingFacts {
 	}
 	if len(overlay.Features) > 0 {
 		out.Features = overlay.Features
+	}
+	if overlay.ImageURL != "" {
+		if allowed, ok := AllowedImageURL(overlay.ImageURL); ok {
+			out.ImageURL = allowed
+		}
+	}
+	if times := NormalizeInspectionTimes(overlay.InspectionTimes); len(times) > 0 {
+		out.InspectionTimes = times
 	}
 	return out
 }

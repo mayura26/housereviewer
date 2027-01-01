@@ -52,6 +52,8 @@ func AllowedURL(raw string) (source string, parsed *url.URL, err error) {
 	}
 }
 
+var FetchPage = Fetch
+
 func Fetch(rawURL string) FetchResult {
 	source, parsed, err := AllowedURL(rawURL)
 	if err != nil {

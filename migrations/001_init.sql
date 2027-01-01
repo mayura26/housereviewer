@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS rentals (
   scrape_error TEXT,
   inspection_date TEXT,
   inspection_booked INTEGER NOT NULL DEFAULT 0,
+  image_url TEXT,
+  inspection_times TEXT,
   notes TEXT,
   score REAL,
   score_provisional INTEGER NOT NULL DEFAULT 0,

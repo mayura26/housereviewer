@@ -131,6 +131,24 @@ textarea { min-height: 140px; resize: vertical; }
 .grid { display: grid; gap: 14px; }
 .board { grid-template-columns: 1fr; }
 
+.board-toolbar {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.board-toolbar h2 { margin: 0; }
+.board-search {
+  display: grid;
+  gap: 6px;
+}
+.board-search span {
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+.board-search input {
+  width: 100%;
+}
+
 .card {
   padding: 16px;
   cursor: pointer;
@@ -138,6 +156,25 @@ textarea { min-height: 140px; resize: vertical; }
 }
 .card:hover { transform: translateY(-2px); }
 .card h3 { margin: 0 0 6px; font-size: 1.45rem; }
+.card-main {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.card-main > .row {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+.card-photo {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+}
 .meta { color: var(--ink-soft); font-size: 0.95rem; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -170,6 +207,24 @@ textarea { min-height: 140px; resize: vertical; }
 .stamp strong { display: block; font-size: 1.8rem; text-align: center; }
 
 .dossier { padding: 18px; }
+.dossier-photo {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: cover;
+  margin-bottom: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+}
+.inspection-times {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.inspection-times li {
+  color: var(--ink-soft);
+  padding: 2px 0;
+}
 .dossier-head { display: flex; justify-content: space-between; gap: 16px; align-items: start; }
 .dossier > .row { margin: 16px 0 0; }
 .dossier > .notice { margin-top: 14px; }
@@ -312,4 +367,7 @@ textarea { min-height: 140px; resize: vertical; }
   .topbar { padding: 16px 14px 10px; }
   .main { padding: 14px 12px 120px; }
   .dossier-head { flex-direction: column; }
+  .board-toolbar { gap: 10px; }
+  .board-toolbar .row { align-items: stretch; }
+  .board-search input { padding: 12px 0; }
 }

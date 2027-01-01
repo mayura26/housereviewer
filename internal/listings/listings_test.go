@@ -3,6 +3,8 @@ package listings
 import (
 	"net"
 	"testing"
+
+	"housereviwer/internal/models"
 )
 
 func TestAllowedURL(t *testing.T) {
@@ -66,5 +68,85 @@ ensuite with bath. Secure parking. nbn FTTB`
 	}
 	if facts.HasAirConditioning == nil || !*facts.HasAirConditioning {
 		t.Fatal("expected air conditioning")
+	}
+}
+
+func TestAllowedImageURL(t *testing.T) {
+	got, ok := AllowedImageURL("https://i2.au.reastatic.net/{size}/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg")
+	if !ok || got != "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg" {
+		t.Fatalf("rea image: %v %q", ok, got)
+	}
+	if _, ok := AllowedImageURL("https://rimh2.domainstatic.com.au/abc/photo.jpg"); !ok {
+		t.Fatal("expected domainstatic image to be allowed")
+	}
+	if _, ok := AllowedImageURL("https://rimh2.domain.com.au/abc/photo.jpg"); !ok {
+		t.Fatal("expected domain image host to be allowed")
+	}
+	if _, ok := AllowedImageURL("http://i2.au.reastatic.net/800x600/abc/image.jpg"); ok {
+		t.Fatal("expected http image urls to be rejected")
+	}
+	if _, ok := AllowedImageURL("https://example.com/photo.jpg"); ok {
+		t.Fatal("expected other hosts to be rejected")
+	}
+	if _, ok := AllowedImageURL("https://user:pass@i2.au.reastatic.net/800x600/abc/image.jpg"); ok {
+		t.Fatal("expected credentialed image urls to be rejected")
+	}
+}
+
+func TestExtractMediaREAHTML(t *testing.T) {
+	html := `<html><head>
+<meta property="og:image" content="https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg">
+</head><body>
+<script>window.ArgonautExchange={"resi-property_listing-experience-web":{"urqlClientCache":"{\"listing\":{\"inspections\":[{\"label\":\"Inspection Sat 3 Jan 10:00 am - 10:15 am\",\"startTime\":\"2027-01-03T10:00:00+11:00\",\"endTime\":\"2027-01-03T10:15:00+11:00\"}],\"media\":{\"mainImage\":{\"templatedUrl\":\"https://i2.au.reastatic.net/{size}/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg\"}}}}"}};</script>
+<p>930/20 Gadigal Ave, Zetland, NSW 2017</p>
+</body></html>`
+	imageURL, times := ExtractMedia(html, HTMLToText(html))
+	if imageURL != "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg" {
+		t.Fatalf("image: %q", imageURL)
+	}
+	if len(times) != 1 || times[0] != "Inspection Sat 3 Jan 10:00 am - 10:15 am" {
+		t.Fatalf("times: %#v", times)
+	}
+}
+
+func TestExtractMediaDomainHTML(t *testing.T) {
+	html := `<html><body>
+<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"componentProps":{"listing":{"images":["https://rimh2.domainstatic.com.au/abc/2018799963_1.jpg"],"inspectionTimes":[{"dayOfWeek":"Saturday","day":"3","month":"January","time":"10:00am - 10:15am"}]}}}}}</script>
+<p>Inspection details</p>
+</body></html>`
+	imageURL, times := ExtractMedia(html, HTMLToText(html))
+	if imageURL != "https://rimh2.domainstatic.com.au/abc/2018799963_1.jpg" {
+		t.Fatalf("image: %q", imageURL)
+	}
+	if len(times) != 1 || times[0] != "Saturday 3 January 10:00am - 10:15am" {
+		t.Fatalf("times: %#v", times)
+	}
+}
+
+func TestExtractInspectionTimesFromText(t *testing.T) {
+	times := ExtractInspectionTimesFromText("Inspection Sat 3 Jan 10:00 am - 10:15 am\nOpen for inspection Sunday 4 Jan 11:00 am")
+	if len(times) != 2 {
+		t.Fatalf("expected two inspection times, got %#v", times)
+	}
+	if times[0] != "Sat 3 Jan 10:00 am - 10:15 am" {
+		t.Fatalf("first time: %q", times[0])
+	}
+	if got := ExtractInspectionTimesFromText("No upcoming inspections"); len(got) != 0 {
+		t.Fatalf("expected no times, got %#v", got)
+	}
+}
+
+func TestEnrichFactsKeepsExplicitMedia(t *testing.T) {
+	facts := models.ListingFacts{
+		ImageURL:        "https://i2.au.reastatic.net/800x600/explicit/image.jpg",
+		InspectionTimes: []string{"Sat 10:00 am"},
+	}
+	html := `<meta property="og:image" content="https://i2.au.reastatic.net/800x600/scraped/image.jpg">`
+	got := EnrichFacts(facts, html, "Inspection Sat 3 Jan 10:00 am")
+	if got.ImageURL != facts.ImageURL {
+		t.Fatalf("expected explicit image to win, got %q", got.ImageURL)
+	}
+	if len(got.InspectionTimes) != 1 || got.InspectionTimes[0] != "Sat 10:00 am" {
+		t.Fatalf("expected explicit times to win, got %#v", got.InspectionTimes)
 	}
 }

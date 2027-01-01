@@ -41,10 +41,11 @@ with HTTP `401`.
 
 - JSON body: 256 KiB
 - `listingText`: 64 KiB
-- `url`: 2 KiB
+- `url` and `imageUrl`: 2 KiB
 - `listingDescription` and `notes`: 4 KiB
 - Other short text fields: 512 characters
 - `features`: at most 40 items, 200 characters each
+- `inspectionTimes`: at most 20 items, 128 characters each
 - About 60 authenticated requests per minute per client IP
 - Repeated failed authentication is rate limited and returns `429`
 
@@ -169,6 +170,8 @@ curl -sS "$BASE_URL/api/ingest/rentals" \
     "listingTitle": "2 bedder + study with car space",
     "listingDescription": "Unfurnished apartment with study, bathtub, air conditioning and secure parking.",
     "features": ["Study", "Built-in wardrobes"],
+    "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+    "inspectionTimes": ["Sat 3 Jan 10:00 am - 10:15 am"],
     "listingText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\nAvailable now\n2 bedder+Study\n2 bathrooms\nensuite with bath\nAir conditioning\nSecure parking\nUnfurnished"
   }'
 ```
@@ -202,9 +205,19 @@ Update the same listing later by posting the same `url` again. Omitted or `null`
 | `listingDescription` | string | Optional. |
 | `features` | string array | Optional. |
 | `notes` | string | Optional household notes. |
-| `inspectionDate` | string | Optional. |
+| `inspectionDate` | string | Optional household booked inspection date. This is not the listing open-for-inspection schedule. |
+| `imageUrl` | string | Optional HTTPS listing photo URL from a realestate.com.au or domain.com.au image host. |
+| `inspectionTimes` | string array | Optional listing inspection times as shown on the listing. |
 
-Structured values override facts extracted from `listingText` or a fetched page.
+Structured values override facts extracted from `listingText` or a fetched page. If `imageUrl` is omitted, the server tries to read a photo and inspection times from the listing page when that page can be fetched.
+
+Allowed `imageUrl` hosts:
+
+- `reastatic.net` and its subdomains
+- `domainstatic.com.au` and its subdomains
+- `rimh2.domain.com.au`
+
+The `imageUrl` must be `https`, must not include credentials, and must use the default HTTPS port.
 
 #### Response
 
@@ -261,7 +274,7 @@ Internal extraction or database failures return `500` with `{"error":"request fa
 
 1. `GET /api/ingest/rentals` and note listing URLs already stored.
 2. Open each new realestate.com.au or domain.com.au listing.
-3. Extract only facts that are actually stated.
-4. `POST /api/ingest/rentals` with `url`, structured facts, and `listingText`.
+3. Extract only facts that are actually stated, including a listing photo URL and inspection times when they are shown.
+4. `POST /api/ingest/rentals` with `url`, structured facts, `listingText`, `imageUrl`, and `inspectionTimes` when available.
 5. If a listing URL is already stored, post again to the same endpoint to update it.
 6. Leave unknown fields out of the JSON.

@@ -73,11 +73,14 @@ func (c *Client) ExtractListing(ctx context.Context, source, url, text string) (
 			"listingTitle":       map[string]any{"type": []string{"string", "null"}},
 			"listingDescription": map[string]any{"type": []string{"string", "null"}},
 			"features":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			"imageUrl":           map[string]any{"type": []string{"string", "null"}},
+			"inspectionTimes":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 		},
 		"required": []string{
 			"address", "suburb", "weeklyRent", "bedrooms", "bathrooms", "parking", "hasStudy", "furnished",
 			"availability", "leaseDuration", "floorArea", "hasBathtub", "hasAirConditioning", "hasSecureParking",
 			"hasInternalLaundry", "hasBalcony", "nbn", "listingTitle", "listingDescription", "features",
+			"imageUrl", "inspectionTimes",
 		},
 	}
 	prompt := fmt.Sprintf(`Extract rental listing facts from this %s page.
@@ -85,6 +88,7 @@ URL: %s
 Only fill a field when the listing actually states it. If a fact is not stated, return null.
 Do not infer a bathtub, study, furnishing, or secure parking unless the text supports it.
 A study must be an actual study or study area, not a guess from spare room language unless the listing uses study wording.
+If a listing photo URL is present, copy it into imageUrl. If inspection or open-for-inspection times are listed, copy each time into inspectionTimes. If the page says there are no upcoming inspections, return an empty inspectionTimes array.
 
 LISTING TEXT:
 %s`, source, url, clip(text, 24000))

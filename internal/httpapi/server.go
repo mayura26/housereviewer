@@ -189,10 +189,11 @@ func (s *Server) pasteListing(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) ingest(r *http.Request, rental models.Rental, pasted string) (models.RentalDetail, error) {
 	text := strings.TrimSpace(pasted)
+	html := ""
 	status := "extracted"
 	scrapeErr := ""
 	if text == "" {
-		fetched := listings.Fetch(rental.URL)
+		fetched := listings.FetchPage(rental.URL)
 		rental.Source = fetched.Source
 		if fetched.Blocked || fetched.Error != "" && fetched.Text == "" {
 			rental.ScrapeStatus = "blocked"
@@ -205,6 +206,7 @@ func (s *Server) ingest(r *http.Request, rental models.Rental, pasted string) (m
 			return s.Store.GetDetail(rental.ID)
 		}
 		text = fetched.Text
+		html = fetched.HTML
 		if fetched.Error != "" {
 			scrapeErr = fetched.Error
 		}
@@ -222,6 +224,7 @@ func (s *Server) ingest(r *http.Request, rental models.Rental, pasted string) (m
 			status = status + "+gpt"
 		}
 	}
+	facts = fillListingMedia(rental.URL, facts, html, text)
 
 	apply.FactsToRental(&rental, facts)
 	raw, _ := json.Marshal(facts)

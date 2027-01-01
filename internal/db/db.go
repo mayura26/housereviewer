@@ -86,11 +86,25 @@ func Migrate(db *sql.DB, sqlText string) error {
 			return fmt.Errorf("migrate: %w\nstatement: %s", err, stmt)
 		}
 	}
-	return EnsureInspectionBookedColumn(db)
+	if err := EnsureInspectionBookedColumn(db); err != nil {
+		return err
+	}
+	return EnsureListingMediaColumns(db)
 }
 
 func EnsureInspectionBookedColumn(db *sql.DB) error {
-	_, err := db.Exec(`ALTER TABLE rentals ADD COLUMN inspection_booked INTEGER NOT NULL DEFAULT 0`)
+	return ensureColumn(db, `ALTER TABLE rentals ADD COLUMN inspection_booked INTEGER NOT NULL DEFAULT 0`, "inspection_booked")
+}
+
+func EnsureListingMediaColumns(db *sql.DB) error {
+	if err := ensureColumn(db, `ALTER TABLE rentals ADD COLUMN image_url TEXT`, "image_url"); err != nil {
+		return err
+	}
+	return ensureColumn(db, `ALTER TABLE rentals ADD COLUMN inspection_times TEXT`, "inspection_times")
+}
+
+func ensureColumn(db *sql.DB, stmt, name string) error {
+	_, err := db.Exec(stmt)
 	if err == nil {
 		return nil
 	}
@@ -98,7 +112,7 @@ func EnsureInspectionBookedColumn(db *sql.DB) error {
 	if strings.Contains(msg, "duplicate column") || strings.Contains(msg, "already exists") {
 		return nil
 	}
-	return fmt.Errorf("ensure inspection_booked: %w", err)
+	return fmt.Errorf("ensure %s: %w", name, err)
 }
 
 func splitSQL(sqlText string) []string {

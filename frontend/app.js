@@ -49,6 +49,22 @@ function chips(rental) {
   return bits.join("");
 }
 
+function listingPhoto(rental, className) {
+  if (!rental?.imageUrl) return "";
+  return `<img class="${className} listing-photo" src="${escapeHTML(rental.imageUrl)}" alt="${escapeHTML(rental.address || rental.listingTitle || "Listing photo")}" referrerpolicy="no-referrer" />`;
+}
+
+function inspectionTimesLabel(rental) {
+  const times = rental?.inspectionTimes || [];
+  return times.length ? times.join(" · ") : "None listed";
+}
+
+function inspectionTimesHTML(rental) {
+  const times = rental?.inspectionTimes || [];
+  if (!times.length) return "";
+  return `<ul class="inspection-times">${times.map((item) => `<li>${escapeHTML(item)}</li>`).join("")}</ul>`;
+}
+
 function sectionSlug(name) {
   return String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "section";
 }
@@ -79,6 +95,33 @@ function checklistSummary(items) {
   return bits.join(" · ");
 }
 
+function rentalSearchText(rental) {
+  return [
+    rental?.address,
+    rental?.suburb,
+    rental?.listingTitle,
+    rental?.url,
+    rental?.source,
+    rental?.notes,
+    rental?.listingDescription,
+    rental?.recommendation,
+  ].map((value) => String(value || "")).join(" ");
+}
+
+function wildcardPattern(query) {
+  const trimmed = String(query || "").trim();
+  if (!trimmed) return "";
+  const escaped = trimmed.replace(/[.+?^${}()|[\]\\]/g, "\\$&");
+  const body = escaped.replace(/\*/g, ".*");
+  return trimmed.includes("*") ? `.*${body}.*` : `.*${escaped}.*`;
+}
+
+function rentalMatchesSearch(rental, query) {
+  const pattern = wildcardPattern(query);
+  if (!pattern) return true;
+  return new RegExp(pattern, "i").test(rentalSearchText(rental));
+}
+
 class HrApp extends HTMLElement {
   constructor() {
     super();
@@ -94,7 +137,11 @@ class HrApp extends HTMLElement {
       chatMessages: [],
       chatDraft: "",
       openDossierSections: [],
+      searchDraft: "",
+      searchQuery: "",
     };
+    this.searchTimer = null;
+    this.searchCaret = null;
   }
 
   async connectedCallback() {
@@ -106,6 +153,46 @@ class HrApp extends HTMLElement {
       this.state.error = err.message;
     }
     this.render();
+  }
+
+  disconnectedCallback() {
+    this.clearSearchTimer();
+  }
+
+  clearSearchTimer() {
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+    }
+  }
+
+  scheduleSearch() {
+    this.clearSearchTimer();
+    this.searchTimer = setTimeout(() => {
+      this.searchTimer = null;
+      this.state.searchQuery = this.state.searchDraft;
+      this.render();
+    }, 2000);
+  }
+
+  captureSearchCaret() {
+    const input = this.querySelector("#board-search");
+    if (!input || document.activeElement !== input) {
+      this.searchCaret = null;
+      return;
+    }
+    this.searchCaret = { start: input.selectionStart, end: input.selectionEnd };
+  }
+
+  restoreSearchCaret() {
+    const caret = this.searchCaret;
+    this.searchCaret = null;
+    const input = this.querySelector("#board-search");
+    if (!input || !caret) return;
+    input.focus();
+    const start = Math.max(0, Math.min(caret.start ?? input.value.length, input.value.length));
+    const end = Math.max(0, Math.min(caret.end ?? start, input.value.length));
+    input.setSelectionRange(start, end);
   }
 
   async refresh() {
@@ -154,6 +241,7 @@ class HrApp extends HTMLElement {
   }
 
   render() {
+    this.captureSearchCaret();
     if (!this.state.authed) {
       this.innerHTML = `<div class="login-wrap"><form class="login-card" id="login-form">
         <div class="kicker">Inspection desk</div>
@@ -191,6 +279,7 @@ class HrApp extends HTMLElement {
       <nav class="bottom-nav">${this.navButtons()}</nav>
     </div>`;
     this.bind();
+    this.restoreSearchCaret();
   }
 
   navButtons() {
@@ -209,22 +298,36 @@ class HrApp extends HTMLElement {
   }
 
   boardHTML() {
-    const cards = this.state.rentals.map((r, i) => `<article class="card" role="button" tabindex="0" data-open="${r.id}" style="animation-delay:${i * 40}ms">
-      <div class="row" style="justify-content:space-between">
-        <div>
-          <div class="kicker">${r.suburb || r.source}</div>
-          <h3>${r.address || r.listingTitle || "Untitled listing"}</h3>
-          <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath</div>
+    const visible = this.state.rentals.filter((r) => rentalMatchesSearch(r, this.state.searchQuery));
+    const empty = this.state.rentals.length
+      ? "No apartments match this search."
+      : "No apartments yet. Add a listing URL to start the dossier.";
+    const cards = visible.map((r, i) => `<article class="card" role="button" tabindex="0" data-open="${r.id}" style="animation-delay:${i * 40}ms">
+      <div class="card-main">
+        ${listingPhoto(r, "card-photo")}
+        <div class="row" style="justify-content:space-between;flex:1">
+          <div>
+            <div class="kicker">${r.suburb || r.source}</div>
+            <h3>${r.address || r.listingTitle || "Untitled listing"}</h3>
+            <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath</div>
+            ${r.inspectionTimes?.length ? `<div class="meta">${escapeHTML(inspectionTimesLabel(r))}</div>` : ""}
+          </div>
+          ${stamp(r.score, r.scoreProvisional)}
         </div>
-        ${stamp(r.score, r.scoreProvisional)}
       </div>
       <div class="chips">${chips(r)}</div>
-    </article>`).join("") || `<div class="panel" style="padding:18px">No apartments yet. Add a listing URL to start the dossier.</div>`;
+    </article>`).join("") || `<div class="panel" style="padding:18px">${empty}</div>`;
 
     const selected = this.state.detail ? this.dossierInner(this.state.detail) : `<div class="panel" style="padding:18px">Select an apartment to read the flags, checklist, and score.</div>`;
-    return `<div class="row" style="justify-content:space-between;margin-bottom:14px">
-        <h2>Viewing board</h2>
-        <button class="btn" id="process-all">Process all</button>
+    return `<div class="board-toolbar">
+        <div class="row" style="justify-content:space-between">
+          <h2>Viewing board</h2>
+          <button class="btn" id="process-all">Process all</button>
+        </div>
+        <label class="board-search">
+          <span>Search properties</span>
+          <input id="board-search" type="search" autocomplete="off" placeholder="Address, suburb, notes. Use * as a wildcard" value="${escapeHTML(this.state.searchDraft)}" />
+        </label>
       </div>
       <div class="grid board">
         <div class="grid">${cards}</div>
@@ -301,12 +404,14 @@ class HrApp extends HTMLElement {
     </form>` : "";
 
     return `<article class="dossier">
+      ${listingPhoto(r, "dossier-photo")}
       <div class="dossier-head">
         <div>
           <div class="kicker">${r.source} · ${r.scrapeStatus}</div>
           <h2>${r.address || r.listingTitle || "Apartment dossier"}</h2>
           <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath · ${studyLabel(r)}</div>
           <div class="chips">${chips(r)}</div>
+          ${inspectionTimesHTML(r)}
           <p>${r.listingDescription ? r.listingDescription.slice(0, 420) : ""}</p>
         </div>
         ${stamp(r.score, r.scoreProvisional)}
@@ -355,6 +460,7 @@ class HrApp extends HTMLElement {
         <tbody>
           <tr><td>Score</td>${selected.map((r) => `<td>${r.score == null ? "—" : Math.round(r.score)}${r.scoreProvisional ? " provisional" : ""}</td>`).join("")}</tr>
           <tr><td>Rent</td>${selected.map((r) => `<td>${money(r.weeklyRent)}</td>`).join("")}</tr>
+          <tr><td>Inspection times</td>${selected.map((r) => `<td>${escapeHTML(inspectionTimesLabel(r))}</td>`).join("")}</tr>
           <tr><td>Unmet</td>${selected.map((r) => `<td>${r.unmetCount}</td>`).join("")}</tr>
           <tr><td>Missing</td>${selected.map((r) => `<td>${r.missingCount}</td>`).join("")}</tr>
           <tr><td>Recommendation</td>${selected.map((r) => `<td>${r.recommendation || "Not processed"}</td>`).join("")}</tr>
@@ -385,10 +491,16 @@ class HrApp extends HTMLElement {
     this.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => this.setView(btn.dataset.view)));
     this.querySelector("#logout")?.addEventListener("click", async () => {
       await api.logout();
+      this.clearSearchTimer();
       this.state.authed = false;
       this.render();
     });
+    this.querySelector("#board-search")?.addEventListener("input", (e) => {
+      this.state.searchDraft = e.target.value;
+      this.scheduleSearch();
+    });
     this.querySelectorAll("[data-open]").forEach((card) => card.addEventListener("click", () => this.openRental(card.dataset.open)));
+    this.querySelectorAll("img.listing-photo").forEach((img) => img.addEventListener("error", () => img.remove()));
     this.querySelector("#process-all")?.addEventListener("click", async () => {
       this.state.busy = true;
       this.render();

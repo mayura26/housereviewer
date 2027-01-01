@@ -13,6 +13,7 @@ import (
 	"housereviwer/internal/ai"
 	"housereviwer/internal/auth"
 	"housereviwer/internal/db"
+	"housereviwer/internal/listings"
 	"housereviwer/internal/models"
 	"housereviwer/internal/store"
 )
@@ -37,6 +38,24 @@ func testServer(t *testing.T) *Server {
 	if err := db.EnsureInspectionBookedColumn(sqlDB); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.EnsureListingMediaColumns(sqlDB); err != nil {
+		t.Fatal(err)
+	}
+	originalFetch := listings.FetchPage
+	listings.FetchPage = func(raw string) listings.FetchResult {
+		source, parsed, _ := listings.AllowedURL(raw)
+		url := raw
+		if parsed != nil {
+			url = parsed.String()
+		}
+		return listings.FetchResult{
+			URL:     url,
+			Source:  source,
+			Blocked: true,
+			Error:   "listing page could not be read automatically",
+		}
+	}
+	t.Cleanup(func() { listings.FetchPage = originalFetch })
 	st := store.New(sqlDB)
 	if err := st.RefreshMetricDefs(); err != nil {
 		t.Fatal(err)
@@ -556,5 +575,134 @@ func TestPatchMetricsRejectsInvalidClosedValue(t *testing.T) {
 	srv.Handler().ServeHTTP(goodRec, good)
 	if goodRec.Code != http.StatusOK {
 		t.Fatalf("expected closed metric save, got %d %s", goodRec.Code, goodRec.Body.String())
+	}
+}
+
+func TestIngestImageAndInspectionTimes(t *testing.T) {
+	srv := ingestServer(t)
+	payload := `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"address":"930/20 Gadigal Ave, Zetland, NSW 2017",
+		"imageUrl":"https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+		"inspectionTimes":["Sat 3 Jan 10:00 am - 10:15 am"],
+		"listingText":"930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\n2 bedrooms\n2 bathrooms"
+	}`
+	req := ingestRequest(http.MethodPost, "/api/ingest/rentals", payload)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		Detail struct {
+			Rental struct {
+				ID              string   `json:"id"`
+				ImageURL        string   `json:"imageUrl"`
+				InspectionTimes []string `json:"inspectionTimes"`
+			} `json:"rental"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Detail.Rental.ImageURL == "" {
+		t.Fatal("expected imageUrl to be stored")
+	}
+	if len(created.Detail.Rental.InspectionTimes) != 1 {
+		t.Fatalf("expected inspection times, got %#v", created.Detail.Rental.InspectionTimes)
+	}
+
+	req = ingestRequest(http.MethodGet, "/api/ingest/rentals", "")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var listed []struct {
+		ImageURL        string   `json:"imageUrl"`
+		InspectionTimes []string `json:"inspectionTimes"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed) != 1 || listed[0].ImageURL == "" || len(listed[0].InspectionTimes) != 1 {
+		t.Fatalf("expected listed photo and times, got %#v", listed)
+	}
+
+	update := `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"weeklyRent":1180
+	}`
+	req = ingestRequest(http.MethodPost, "/api/ingest/rentals", update)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upsert failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var updated struct {
+		Detail struct {
+			Rental struct {
+				ImageURL        string   `json:"imageUrl"`
+				InspectionTimes []string `json:"inspectionTimes"`
+			} `json:"rental"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Detail.Rental.ImageURL != created.Detail.Rental.ImageURL {
+		t.Fatal("expected omitted imageUrl to be preserved")
+	}
+	if len(updated.Detail.Rental.InspectionTimes) != 1 {
+		t.Fatal("expected omitted inspectionTimes to be preserved")
+	}
+
+	bad := `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"imageUrl":"https://example.com/photo.jpg"
+	}`
+	req = ingestRequest(http.MethodPost, "/api/ingest/rentals", bad)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected invalid imageUrl 400, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPasteIngestWithoutMedia(t *testing.T) {
+	srv := testServer(t)
+	login := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"password":"pw"}`))
+	login.Header.Set("Content-Type", "application/json")
+	loginRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(loginRec, login)
+	cookie := loginRec.Result().Cookies()[0]
+
+	body := map[string]string{
+		"url":        "https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"pastedText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\n2 bedrooms\n2 bathrooms",
+	}
+	raw, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/api/rentals", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var detail struct {
+		Rental struct {
+			ImageURL        string   `json:"imageUrl"`
+			InspectionTimes []string `json:"inspectionTimes"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail.Rental.ImageURL != "" {
+		t.Fatalf("expected no photo without listing media, got %q", detail.Rental.ImageURL)
+	}
+	if detail.Rental.InspectionTimes == nil {
+		t.Fatal("expected inspectionTimes to be an empty array")
 	}
 }

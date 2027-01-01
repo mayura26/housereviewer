@@ -52,6 +52,8 @@ type ingestUpsertRequest struct {
 	Features           []string `json:"features"`
 	Notes              *string  `json:"notes"`
 	InspectionDate     *string  `json:"inspectionDate"`
+	ImageURL           string   `json:"imageUrl"`
+	InspectionTimes    []string `json:"inspectionTimes"`
 }
 
 type ingestRentalSummary struct {
@@ -73,6 +75,8 @@ type ingestRentalSummary struct {
 	ScrapeStatus     string   `json:"scrapeStatus"`
 	InspectionDate   string   `json:"inspectionDate"`
 	InspectionBooked bool     `json:"inspectionBooked"`
+	ImageURL         string   `json:"imageUrl"`
+	InspectionTimes  []string `json:"inspectionTimes"`
 	Notes            string   `json:"notes"`
 	Score            *float64 `json:"score"`
 	ScoreProvisional bool     `json:"scoreProvisional"`
@@ -237,6 +241,7 @@ func (s *Server) ingestUpsertRental(w http.ResponseWriter, r *http.Request) {
 func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ingestUpsertRequest) (models.RentalDetail, error) {
 	facts := body.listingFacts()
 	text := strings.TrimSpace(body.ListingText)
+	html := ""
 	status := "agent"
 	scrapeErr := ""
 
@@ -255,7 +260,7 @@ func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ing
 		facts = listings.MergeFacts(extracted, facts)
 		rental.RawExtract = text
 	} else if !listingFactsHaveValues(facts) {
-		fetched := listings.Fetch(rental.URL)
+		fetched := listings.FetchPage(rental.URL)
 		if fetched.Source != "" {
 			rental.Source = fetched.Source
 		}
@@ -263,6 +268,7 @@ func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ing
 			rental.ScrapeStatus = "blocked"
 			rental.ScrapeError = "listing page could not be read automatically"
 			rental.RawExtract = fetched.Text
+			apply.FactsToRental(&rental, facts)
 			if err := s.Store.SaveRental(rental); err != nil {
 				return models.RentalDetail{}, err
 			}
@@ -270,6 +276,7 @@ func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ing
 			return s.Store.GetDetail(rental.ID)
 		}
 		text = fetched.Text
+		html = fetched.HTML
 		rental.RawExtract = text
 		facts = listings.HeuristicExtract(text)
 		if s.AI != nil && s.AI.Enabled() {
@@ -287,6 +294,7 @@ func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ing
 		facts = listings.MergeFacts(facts, body.listingFacts())
 	}
 
+	facts = fillListingMedia(rental.URL, facts, html, text)
 	apply.FactsToRental(&rental, facts)
 	raw, _ := json.Marshal(facts)
 	rental.ListingJSON = string(raw)
@@ -346,7 +354,21 @@ func (body ingestUpsertRequest) listingFacts() models.ListingFacts {
 		ListingTitle:       strings.TrimSpace(body.ListingTitle),
 		ListingDescription: strings.TrimSpace(body.ListingDescription),
 		Features:           body.Features,
+		ImageURL:           strings.TrimSpace(body.ImageURL),
+		InspectionTimes:    listings.NormalizeInspectionTimes(body.InspectionTimes),
 	}
+}
+
+func fillListingMedia(listingURL string, facts models.ListingFacts, html, text string) models.ListingFacts {
+	facts = listings.EnrichFacts(facts, html, text)
+	if html != "" || (facts.ImageURL != "" && len(facts.InspectionTimes) > 0) {
+		return facts
+	}
+	fetched := listings.FetchPage(listingURL)
+	if fetched.Blocked || (fetched.Error != "" && fetched.HTML == "" && fetched.Text == "") {
+		return facts
+	}
+	return listings.EnrichFacts(facts, fetched.HTML, fetched.Text)
 }
 
 func listingFactsHaveValues(f models.ListingFacts) bool {
@@ -354,7 +376,7 @@ func listingFactsHaveValues(f models.ListingFacts) bool {
 		f.Parking != nil || f.HasStudy != nil || f.Furnished != nil || f.Availability != "" || f.LeaseDuration != "" ||
 		f.FloorArea != nil || f.HasBathtub != nil || f.HasAirConditioning != nil || f.HasSecureParking != nil ||
 		f.HasInternalLaundry != nil || f.HasBalcony != nil || f.NBN != "" || f.ListingTitle != "" ||
-		f.ListingDescription != "" || len(f.Features) > 0
+		f.ListingDescription != "" || len(f.Features) > 0 || f.ImageURL != "" || len(f.InspectionTimes) > 0
 }
 
 func validateIngestRequest(body *ingestUpsertRequest) error {
@@ -397,6 +419,22 @@ func validateIngestRequest(body *ingestUpsertRequest) error {
 	if body.InspectionDate != nil {
 		if err := checkLen("inspectionDate", *body.InspectionDate, 64); err != nil {
 			return err
+		}
+	}
+	if strings.TrimSpace(body.ImageURL) != "" {
+		if err := checkLen("imageUrl", body.ImageURL, listings.MaxImageURLLen); err != nil {
+			return err
+		}
+		if _, ok := listings.AllowedImageURL(body.ImageURL); !ok {
+			return errors.New("imageUrl is invalid")
+		}
+	}
+	if len(body.InspectionTimes) > listings.MaxInspectionTimes {
+		return errors.New("too many inspectionTimes")
+	}
+	for _, item := range body.InspectionTimes {
+		if utf8.RuneCountInString(strings.TrimSpace(item)) > listings.MaxInspectionTimeLen {
+			return errors.New("inspectionTimes item is too long")
 		}
 	}
 	if err := checkNumber("weeklyRent", body.WeeklyRent, 0, 20000); err != nil {
@@ -482,6 +520,8 @@ func summarizeRental(r models.Rental) ingestRentalSummary {
 		ScrapeStatus:     r.ScrapeStatus,
 		InspectionDate:   r.InspectionDate,
 		InspectionBooked: r.InspectionBooked,
+		ImageURL:         r.ImageURL,
+		InspectionTimes:  inspectionTimesOrEmpty(r.InspectionTimes),
 		Notes:            r.Notes,
 		Score:            r.Score,
 		ScoreProvisional: r.ScoreProvisional,
@@ -497,10 +537,18 @@ func sanitizeIngestDetail(detail models.RentalDetail) models.RentalDetail {
 	if detail.Rental.ScrapeError != "" {
 		detail.Rental.ScrapeError = "listing could not be fully extracted"
 	}
+	detail.Rental.InspectionTimes = inspectionTimesOrEmpty(detail.Rental.InspectionTimes)
 	return detail
 }
 
 func (s *Server) ingestInternalError(w http.ResponseWriter, err error) {
 	log.Printf("ingest error: %v", err)
 	writeError(w, http.StatusInternalServerError, "request failed")
+}
+
+func inspectionTimesOrEmpty(times []string) []string {
+	if times == nil {
+		return []string{}
+	}
+	return times
 }

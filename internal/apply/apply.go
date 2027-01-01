@@ -52,6 +52,12 @@ func FactsToRental(r *models.Rental, facts models.ListingFacts) {
 	if facts.ListingDescription != "" {
 		r.ListingDescription = facts.ListingDescription
 	}
+	if facts.ImageURL != "" {
+		r.ImageURL = facts.ImageURL
+	}
+	if len(facts.InspectionTimes) > 0 {
+		r.InspectionTimes = append([]string{}, facts.InspectionTimes...)
+	}
 }
 
 func PrefillChecklist(items []models.ChecklistItem, rental models.Rental, facts models.ListingFacts) []models.ChecklistItem {

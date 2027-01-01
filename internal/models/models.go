@@ -31,6 +31,8 @@ type Rental struct {
 	ScrapeError        string   `json:"scrapeError,omitempty"`
 	InspectionDate     string   `json:"inspectionDate"`
 	InspectionBooked   bool     `json:"inspectionBooked"`
+	ImageURL           string   `json:"imageUrl"`
+	InspectionTimes    []string `json:"inspectionTimes"`
 	Notes              string   `json:"notes"`
 	Score              *float64 `json:"score"`
 	ScoreProvisional   bool     `json:"scoreProvisional"`
@@ -139,4 +141,6 @@ type ListingFacts struct {
 	ListingTitle       string   `json:"listingTitle"`
 	ListingDescription string   `json:"listingDescription"`
 	Features           []string `json:"features"`
+	ImageURL           string   `json:"imageUrl"`
+	InspectionTimes    []string `json:"inspectionTimes"`
 }
