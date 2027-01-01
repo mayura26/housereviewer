@@ -354,6 +354,16 @@ textarea { min-height: 140px; resize: vertical; }
 .dossier-card-body .metrics { margin-bottom: 12px; }
 .dossier-card-body textarea { margin-top: 8px; }
 .dossier-card-body .btn { margin-top: 10px; }
+.dossier-save {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: rgba(243, 237, 227, 0.94);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 24px rgba(48, 32, 18, 0.08);
+}
 
 .section { margin-top: 22px; }
 .section h2 { margin-bottom: 8px; }
@@ -555,6 +565,7 @@ textarea { min-height: 140px; resize: vertical; }
   .brand { font-size: 1.55rem; }
   .topbar { padding: 16px 14px 10px; }
   .main { padding: 14px 12px 120px; }
+  .dossier-save { bottom: 76px; }
   .dossier-head { flex-direction: column; }
   .board-toolbar { gap: 10px; }
   .board-toolbar .row { align-items: stretch; }

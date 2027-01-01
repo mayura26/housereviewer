@@ -21,6 +21,7 @@ const api = {
   patchRental: (id, body) => api.req(`/api/rentals/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   patchChecklist: (id, items) => api.req(`/api/rentals/${id}/checklist`, { method: "PATCH", body: JSON.stringify({ items }) }),
   patchMetrics: (id, metrics) => api.req(`/api/rentals/${id}/metrics`, { method: "PATCH", body: JSON.stringify({ metrics }) }),
+  saveDossier: (id, body) => api.req(`/api/rentals/${id}/dossier`, { method: "PATCH", body: JSON.stringify(body) }),
   processOne: (id) => api.req(`/api/rentals/${id}/process`, { method: "POST", body: "{}" }),
   processAll: () => api.req("/api/rentals/process", { method: "POST", body: "{}" }),
   chatState: () => api.req("/api/chat"),
@@ -160,6 +161,41 @@ function rentalMatchesSearch(rental, query) {
   return new RegExp(pattern, "i").test(rentalSearchText(rental));
 }
 
+function inspectionDateInputType(value) {
+  const text = String(value || "");
+  if (!text || /^\d{4}-\d{2}-\d{2}$/.test(text)) return "date";
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) return "datetime-local";
+  return "text";
+}
+
+function cloneDossierDraft(detail) {
+  if (!detail?.rental) return null;
+  return {
+    rentalId: detail.rental.id,
+    metrics: (detail.metrics || []).map((metric) => ({ ...metric, value: metric.value || "" })),
+    checklist: (detail.checklist || []).map((item) => ({ ...item })),
+    notes: detail.rental.notes || "",
+    inspectionDate: detail.rental.inspectionDate || "",
+    inspectionBooked: !!detail.rental.inspectionBooked,
+  };
+}
+
+function dossierDraftIsDirty(draft, detail) {
+  if (!draft || !detail?.rental || draft.rentalId !== detail.rental.id) return false;
+  if (draft.notes !== (detail.rental.notes || "")) return true;
+  if (draft.inspectionDate !== (detail.rental.inspectionDate || "")) return true;
+  if (!!draft.inspectionBooked !== !!detail.rental.inspectionBooked) return true;
+  const savedMetrics = new Map((detail.metrics || []).map((metric) => [metric.key, String(metric.value || "")]));
+  for (const metric of draft.metrics || []) {
+    if (String(metric.value || "") !== (savedMetrics.get(metric.key) || "")) return true;
+  }
+  const savedChecklist = new Map((detail.checklist || []).map((item) => [item.key, item.status]));
+  for (const item of draft.checklist || []) {
+    if (item.status !== savedChecklist.get(item.key)) return true;
+  }
+  return false;
+}
+
 const SCAN_MARKS = [
   { key: "within_budget", label: "Budget" },
   { key: "available_timeframe", label: "Timeframe" },
@@ -255,6 +291,7 @@ class HrApp extends HTMLElement {
       matrixError: "",
       pendingAction: null,
       booting: true,
+      dossierDraft: null,
     };
     this.searchTimer = null;
     this.searchCaret = null;
@@ -298,7 +335,7 @@ class HrApp extends HTMLElement {
       this.searchTimer = null;
       this.state.searchQuery = this.state.searchDraft;
       this.render();
-    }, 2000);
+    }, 1000);
   }
 
   captureSearchCaret() {
@@ -358,9 +395,15 @@ class HrApp extends HTMLElement {
   }
 
   async refresh() {
+    this.captureDossierDraft();
+    const dirty = this.isDossierDirty();
+    const draft = dirty ? this.state.dossierDraft : null;
     this.state.rentals = await api.rentals();
     if (this.state.selectedId) {
       this.state.detail = await api.rental(this.state.selectedId);
+      this.state.dossierDraft = dirty && draft?.rentalId === this.state.selectedId ? draft : cloneDossierDraft(this.state.detail);
+    } else {
+      this.state.dossierDraft = null;
     }
     const chat = await api.chatState();
     this.state.chatMessages = chat.messages || [];
@@ -377,6 +420,8 @@ class HrApp extends HTMLElement {
   }
 
   setView(view) {
+    if (view !== this.state.view && !this.confirmLeaveDossier()) return;
+    if (view !== this.state.view) this.clearDossierDraft();
     this.state.view = view;
     this.render();
   }
@@ -394,11 +439,95 @@ class HrApp extends HTMLElement {
   }
 
   async openRental(id) {
+    if (id !== this.state.selectedId && !this.confirmLeaveDossier()) return;
     await this.withPending("open", "Opening dossier", async () => {
       this.state.selectedId = id;
       this.state.detail = await api.rental(id);
+      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
       this.state.view = "dossier";
       this.state.openDossierSections = [];
+    });
+  }
+
+  captureDossierDraft() {
+    const draft = this.state.dossierDraft;
+    if (!draft) return;
+    this.querySelectorAll("[data-metric]").forEach((input) => {
+      const metric = (draft.metrics || []).find((item) => item.key === input.dataset.metric);
+      if (metric) metric.value = input.value;
+    });
+    const notes = this.querySelector("#notes");
+    if (notes) draft.notes = notes.value;
+    const inspectionDate = this.querySelector("#inspection-date");
+    if (inspectionDate) draft.inspectionDate = inspectionDate.value;
+  }
+
+  isDossierDirty() {
+    return dossierDraftIsDirty(this.state.dossierDraft, this.state.detail);
+  }
+
+  confirmLeaveDossier() {
+    this.captureDossierDraft();
+    if (!this.isDossierDirty()) return true;
+    return window.confirm("You have unsaved dossier changes. Leave without saving?");
+  }
+
+  clearDossierDraft() {
+    this.state.dossierDraft = this.state.detail ? cloneDossierDraft(this.state.detail) : null;
+  }
+
+  ensureDossierDraft() {
+    if (!this.state.detail) {
+      this.state.dossierDraft = null;
+      return;
+    }
+    if (!this.state.dossierDraft || this.state.dossierDraft.rentalId !== this.state.detail.rental.id) {
+      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+    }
+  }
+
+  syncSaveButton() {
+    const button = this.querySelector("#save-dossier");
+    if (!button) return;
+    const dirty = this.isDossierDirty();
+    button.disabled = this.pendingBusy() || !dirty;
+    const hint = this.querySelector("#dossier-unsaved");
+    if (hint) hint.hidden = !dirty;
+  }
+
+  dossierViewDetail() {
+    const detail = this.state.detail;
+    const draft = this.state.dossierDraft;
+    if (!detail || !draft || draft.rentalId !== detail.rental.id) return detail;
+    return {
+      ...detail,
+      rental: {
+        ...detail.rental,
+        notes: draft.notes,
+        inspectionDate: draft.inspectionDate,
+        inspectionBooked: draft.inspectionBooked,
+      },
+      metrics: draft.metrics,
+      checklist: draft.checklist,
+    };
+  }
+
+  async saveDossier() {
+    if (!this.state.selectedId || this.pendingBusy()) return;
+    this.captureDossierDraft();
+    const draft = this.state.dossierDraft;
+    if (!draft) return;
+    await this.withPending("save-dossier", "Saving dossier", async () => {
+      this.state.detail = await api.saveDossier(this.state.selectedId, {
+        metrics: (draft.metrics || []).map((metric) => ({ key: metric.key, value: metric.value, note: metric.note || "" })),
+        items: (draft.checklist || []).map((item) => ({ key: item.key, status: item.status, source: item.source || "inspection", note: item.note || "" })),
+        notes: draft.notes,
+        inspectionDate: draft.inspectionDate,
+        inspectionBooked: draft.inspectionBooked,
+      });
+      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+      this.state.rentals = await api.rentals();
+      if (this.state.boardLayout === "matrix") await this.loadMatrix();
     });
   }
 
@@ -418,12 +547,11 @@ class HrApp extends HTMLElement {
     </details>`;
   }
 
-  async setInspectionBooked(booked) {
-    if (!this.state.selectedId) return;
-    await this.withPending("booked", "Saving inspection", async () => {
-      this.state.detail = await api.patchRental(this.state.selectedId, { inspectionBooked: booked });
-      await this.refresh();
-    });
+  setInspectionBooked(booked) {
+    if (!this.state.dossierDraft || this.pendingBusy()) return;
+    this.captureDossierDraft();
+    this.state.dossierDraft.inspectionBooked = booked;
+    this.render();
   }
 
   async setRank(id, value) {
@@ -436,6 +564,8 @@ class HrApp extends HTMLElement {
 
   render() {
     this.captureSearchCaret();
+    this.captureDossierDraft();
+    this.ensureDossierDraft();
     if (this.state.booting) {
       this.innerHTML = `<div class="login-wrap"><div class="login-card boot-card">
         <div class="kicker">Inspection desk</div>
@@ -660,10 +790,9 @@ class HrApp extends HTMLElement {
     const ideal = metric.ideal ? `<small>${escapeHTML(metric.ideal)}</small>` : "";
     if (metric.kind === "choice" && (metric.options || []).length) {
       const buttons = metric.options.map((option) => `<button type="button" class="status-btn ${metric.value === option ? "active" : ""}" data-metric-choice="${escapeHTML(metric.key)}" data-value="${escapeHTML(option)}" ${this.disabledAttr()}>${escapeHTML(option)}</button>`).join("");
-      const choicePill = this.state.pendingAction?.key === `metric:${metric.key}` ? this.loadingPillHTML() : "";
       return `<div class="metric metric-choice">
         <span>${escapeHTML(metric.label)}</span>
-        <div class="status-btns">${buttons}${choicePill}</div>
+        <div class="status-btns">${buttons}</div>
         ${ideal}
       </div>`;
     }
@@ -680,18 +809,25 @@ class HrApp extends HTMLElement {
   }
 
   dossierInner(detail) {
-    const r = detail.rental;
+    const view = this.dossierViewDetail() || detail;
+    const r = view.rental;
+    const saved = detail.rental;
     const unmet = (detail.flags || []).filter((f) => f.type === "unmet");
     const missing = (detail.flags || []).filter((f) => f.type === "missing");
     const sections = {};
-    for (const item of detail.checklist || []) {
+    for (const item of view.checklist || []) {
       sections[item.section] ||= [];
       sections[item.section].push(item);
+    }
+    const savedSections = {};
+    for (const item of detail.checklist || []) {
+      savedSections[item.section] ||= [];
+      savedSections[item.section].push(item);
     }
     const checklist = Object.entries(sections).map(([section, items]) => this.dossierCard(
       `checklist-${sectionSlug(section)}`,
       escapeHTML(section),
-      checklistSummary(items),
+      checklistSummary(savedSections[section] || items),
       items.map((item) => `<div class="check-row">
         <div>
           <strong>${item.label}</strong>
@@ -699,7 +835,6 @@ class HrApp extends HTMLElement {
         </div>
         <div class="status-btns">
           ${["PASS", "FAIL", "UNKNOWN"].map((st) => `<button class="status-btn ${st.toLowerCase()} ${item.status === st ? "active" : ""}" data-key="${item.key}" data-status="${st}" ${this.disabledAttr()}>${st[0]}</button>`).join("")}
-          ${this.state.pendingAction?.key === `checklist:${item.key}` ? this.loadingPillHTML() : ""}
         </div>
       </div>`).join(""),
     )).join("");
@@ -722,11 +857,11 @@ class HrApp extends HTMLElement {
           <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath · ${studyLabel(r)}</div>
           ${rankControlHTML(r, this.state.rentals, this.pendingBusy())}
           ${this.loadingPillHTML("rank")}
-          <div class="chips">${chips(r)}</div>
+          <div class="chips">${chips(saved)}</div>
           ${inspectionTimesHTML(r)}
           <p>${r.listingDescription ? r.listingDescription.slice(0, 420) : ""}</p>
         </div>
-        ${stamp(r.score, r.scoreProvisional)}
+        ${stamp(saved.score, saved.scoreProvisional)}
       </div>
       ${pasteBox}
       ${this.dossierCard("flags", "Flags", flagsSummary(unmet, missing), `
@@ -741,31 +876,29 @@ class HrApp extends HTMLElement {
         <a class="btn secondary" href="${r.url}" target="_blank" rel="noreferrer">Open listing</a>
         ${this.loadingPillHTML("process-one")}
       </div>
-      ${r.recommendation ? `<p class="notice">${r.recommendation}</p>` : ""}
+      ${saved.recommendation ? `<p class="notice">${saved.recommendation}</p>` : ""}
       ${this.dossierCard("metrics", "Key metrics", metricsSummary(detail.metrics), `
-        <div class="metrics">${(detail.metrics || []).map((m) => this.metricHTML(m)).join("")}</div>
-        <div class="row">
-          <button class="btn secondary" id="save-metrics" ${this.disabledAttr()}>Save metrics</button>
-          ${this.loadingPillHTML("save-metrics")}
-        </div>
+        <div class="metrics">${(view.metrics || []).map((m) => this.metricHTML(m)).join("")}</div>
       `)}
-      ${this.dossierCard("notes", "Inspection notes", notesSummary(r), `
+      ${this.dossierCard("notes", "Inspection notes", notesSummary(saved), `
         <div class="booked-toggle">
           <span class="kicker">Inspection booked</span>
           <div class="status-btns">
             <button class="status-btn pass ${r.inspectionBooked ? "active" : ""}" id="booked-on" type="button" ${this.disabledAttr()}>On</button>
             <button class="status-btn unknown ${r.inspectionBooked ? "" : "active"}" id="booked-off" type="button" ${this.disabledAttr()}>Off</button>
-            ${this.loadingPillHTML("booked")}
           </div>
         </div>
-        <input id="inspection-date" type="date" value="${r.inspectionDate || ""}" ${this.disabledAttr()} />
-        <textarea id="notes" ${this.disabledAttr()}>${r.notes || ""}</textarea>
-        <div class="row">
-          <button class="btn secondary" id="save-notes" ${this.disabledAttr()}>Save notes</button>
-          ${this.loadingPillHTML("save-notes")}
-        </div>
+        <input id="inspection-date" type="${inspectionDateInputType(r.inspectionDate)}" value="${escapeHTML(r.inspectionDate || "")}" ${this.disabledAttr()} />
+        <textarea id="notes" ${this.disabledAttr()}>${escapeHTML(r.notes || "")}</textarea>
       `)}
       ${checklist}
+      <div class="dossier-save">
+        <div class="row">
+          <button class="btn copper" id="save-dossier" ${this.disabledAttr() || !this.isDossierDirty() ? "disabled" : ""}>Save</button>
+          <span class="kicker" id="dossier-unsaved" ${this.isDossierDirty() ? "" : "hidden"}>Unsaved changes</span>
+          ${this.loadingPillHTML("save-dossier")}
+        </div>
+      </div>
     </article>`;
   }
 
@@ -916,10 +1049,12 @@ class HrApp extends HTMLElement {
   bind() {
     this.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => this.setView(btn.dataset.view)));
     this.querySelector("#logout")?.addEventListener("click", async () => {
+      if (!this.confirmLeaveDossier()) return;
       await this.withPending("logout", "Signing out", async () => {
         await api.logout();
         this.clearSearchTimer();
         this.state.authed = false;
+        this.state.dossierDraft = null;
       });
     });
     this.querySelector("#board-search")?.addEventListener("input", (e) => {
@@ -971,6 +1106,7 @@ class HrApp extends HTMLElement {
         const detail = await api.create(fd.get("url"), fd.get("pastedText"));
         this.state.selectedId = detail.rental.id;
         this.state.detail = detail;
+        this.state.dossierDraft = cloneDossierDraft(detail);
         this.state.openDossierSections = [];
         await this.refresh();
         this.state.view = "dossier";
@@ -980,43 +1116,54 @@ class HrApp extends HTMLElement {
     });
     this.querySelector("#paste-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (!this.confirmLeaveDossier()) return;
       const text = new FormData(e.target).get("pastedText");
       await this.withPending("paste", "Extracting listing", async () => {
         this.state.detail = await api.paste(this.state.selectedId, text);
+        this.state.dossierDraft = cloneDossierDraft(this.state.detail);
         await this.refresh();
       });
     });
     this.querySelector("#process-one")?.addEventListener("click", async () => {
+      this.captureDossierDraft();
+      if (this.isDossierDirty()) await this.saveDossier();
+      if (this.isDossierDirty()) return;
       await this.withPending("process-one", "Scoring apartment", async () => {
         this.state.detail = await api.processOne(this.state.selectedId);
+        this.state.dossierDraft = cloneDossierDraft(this.state.detail);
         await this.refresh();
       });
     });
-    this.querySelectorAll("[data-key]").forEach((btn) => btn.addEventListener("click", async () => {
-      await this.withPending(`checklist:${btn.dataset.key}`, "Saving checklist", async () => {
-        this.state.detail = await api.patchChecklist(this.state.selectedId, [{ key: btn.dataset.key, status: btn.dataset.status, source: "inspection" }]);
-        await this.refresh();
-      });
+    this.querySelectorAll("[data-key]").forEach((btn) => btn.addEventListener("click", () => {
+      if (!this.state.dossierDraft || this.pendingBusy()) return;
+      this.captureDossierDraft();
+      const item = (this.state.dossierDraft.checklist || []).find((entry) => entry.key === btn.dataset.key);
+      if (!item) return;
+      item.status = btn.dataset.status;
+      item.source = "inspection";
+      this.render();
     }));
-    this.querySelector("#save-metrics")?.addEventListener("click", async () => {
-      const metrics = [...this.querySelectorAll("[data-metric]")].map((input) => ({ key: input.dataset.metric, value: input.value }));
-      await this.withPending("save-metrics", "Saving metrics", async () => {
-        this.state.detail = await api.patchMetrics(this.state.selectedId, metrics);
-      });
+    this.querySelector("#save-dossier")?.addEventListener("click", () => this.saveDossier());
+    this.querySelectorAll("[data-metric-choice]").forEach((btn) => btn.addEventListener("click", () => {
+      if (!this.state.dossierDraft || this.pendingBusy()) return;
+      this.captureDossierDraft();
+      const metric = (this.state.dossierDraft.metrics || []).find((entry) => entry.key === btn.dataset.metricChoice);
+      if (!metric) return;
+      metric.value = metric.value === btn.dataset.value ? "" : btn.dataset.value;
+      this.render();
+    }));
+    this.querySelectorAll("[data-metric]").forEach((input) => input.addEventListener("input", () => {
+      const metric = (this.state.dossierDraft?.metrics || []).find((entry) => entry.key === input.dataset.metric);
+      if (metric) metric.value = input.value;
+      this.syncSaveButton();
+    }));
+    this.querySelector("#inspection-date")?.addEventListener("input", (e) => {
+      if (this.state.dossierDraft) this.state.dossierDraft.inspectionDate = e.target.value;
+      this.syncSaveButton();
     });
-    this.querySelectorAll("[data-metric-choice]").forEach((btn) => btn.addEventListener("click", async () => {
-      const key = btn.dataset.metricChoice;
-      const value = btn.classList.contains("active") ? "" : btn.dataset.value;
-      await this.withPending(`metric:${key}`, "Saving metric", async () => {
-        this.state.detail = await api.patchMetrics(this.state.selectedId, [{ key, value }]);
-      });
-    }));
-    this.querySelector("#save-notes")?.addEventListener("click", async () => {
-      const inspectionDate = this.querySelector("#inspection-date").value;
-      const notes = this.querySelector("#notes").value;
-      await this.withPending("save-notes", "Saving notes", async () => {
-        this.state.detail = await api.patchRental(this.state.selectedId, { inspectionDate, notes });
-      });
+    this.querySelector("#notes")?.addEventListener("input", (e) => {
+      if (this.state.dossierDraft) this.state.dossierDraft.notes = e.target.value;
+      this.syncSaveButton();
     });
     this.querySelector("#booked-on")?.addEventListener("click", () => this.setInspectionBooked(true));
     this.querySelector("#booked-off")?.addEventListener("click", () => this.setInspectionBooked(false));

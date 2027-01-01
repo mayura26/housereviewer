@@ -384,32 +384,43 @@ func (s *Store) Score(rentalID string) (models.ScoreBreakdown, error) {
 }
 
 func (s *Store) SaveChecklist(rentalID string, updates []models.ChecklistItem) error {
-	for _, item := range updates {
-		status := strings.ToUpper(string(item.Status))
-		if status != "PASS" && status != "FAIL" && status != "UNKNOWN" {
-			return fmt.Errorf("invalid status %s", item.Status)
-		}
-		source := item.Source
-		if source == "" {
-			source = "inspection"
-		}
-		_, err := s.DB.Exec(`UPDATE checklist_items SET status=?, source=?, note=? WHERE rental_id=? AND item_key=?`,
-			status, source, item.Note, rentalID, item.Key)
-		if err != nil {
-			return err
-		}
+	if err := validateChecklistUpdates(updates); err != nil {
+		return err
+	}
+	if err := s.updateChecklistRows(rentalID, updates); err != nil {
+		return err
 	}
 	return s.RecomputeFlags(rentalID)
 }
 
 func (s *Store) SaveMetrics(rentalID string, updates []models.Metric) error {
-	for _, m := range updates {
-		value := strings.TrimSpace(m.Value)
-		if def, ok := checklist.MetricByKey(m.Key); ok && !checklist.ValidMetricValue(def, value) {
-			return fmt.Errorf("invalid value for %s", m.Key)
-		}
-		_, err := s.DB.Exec(`UPDATE metrics SET value=?, note=? WHERE rental_id=? AND metric_key=?`, value, m.Note, rentalID, m.Key)
-		if err != nil {
+	if err := validateMetricUpdates(updates); err != nil {
+		return err
+	}
+	if err := s.updateMetricRows(rentalID, updates); err != nil {
+		return err
+	}
+	return s.RecomputeFlags(rentalID)
+}
+
+func (s *Store) SaveDossier(rentalID string, metrics []models.Metric, items []models.ChecklistItem, notes, inspectionDate *string, inspectionBooked *bool) error {
+	if _, err := s.GetRental(rentalID); err != nil {
+		return err
+	}
+	if err := validateMetricUpdates(metrics); err != nil {
+		return err
+	}
+	if err := validateChecklistUpdates(items); err != nil {
+		return err
+	}
+	if err := s.updateMetricRows(rentalID, metrics); err != nil {
+		return err
+	}
+	if err := s.updateChecklistRows(rentalID, items); err != nil {
+		return err
+	}
+	if notes != nil || inspectionDate != nil || inspectionBooked != nil {
+		if err := s.saveInspectionFields(rentalID, notes, inspectionDate, inspectionBooked); err != nil {
 			return err
 		}
 	}
@@ -417,10 +428,16 @@ func (s *Store) SaveMetrics(rentalID string, updates []models.Metric) error {
 }
 
 func (s *Store) ReplaceChecklist(items []models.ChecklistItem) error {
+	byRental := map[string][]models.ChecklistItem{}
+	order := []string{}
 	for _, item := range items {
-		_, err := s.DB.Exec(`UPDATE checklist_items SET status=?, source=?, note=? WHERE rental_id=? AND item_key=?`,
-			string(item.Status), item.Source, item.Note, item.RentalID, item.Key)
-		if err != nil {
+		if _, ok := byRental[item.RentalID]; !ok {
+			order = append(order, item.RentalID)
+		}
+		byRental[item.RentalID] = append(byRental[item.RentalID], item)
+	}
+	for _, rentalID := range order {
+		if err := s.updateChecklistRows(rentalID, byRental[rentalID]); err != nil {
 			return err
 		}
 	}
@@ -428,13 +445,129 @@ func (s *Store) ReplaceChecklist(items []models.ChecklistItem) error {
 }
 
 func (s *Store) ReplaceMetrics(metrics []models.Metric) error {
-	for _, m := range metrics {
-		_, err := s.DB.Exec(`UPDATE metrics SET value=?, note=? WHERE id=?`, m.Value, m.Note, m.ID)
-		if err != nil {
+	byRental := map[string][]models.Metric{}
+	order := []string{}
+	for _, metric := range metrics {
+		if _, ok := byRental[metric.RentalID]; !ok {
+			order = append(order, metric.RentalID)
+		}
+		byRental[metric.RentalID] = append(byRental[metric.RentalID], metric)
+	}
+	for _, rentalID := range order {
+		if err := s.updateMetricRows(rentalID, byRental[rentalID]); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func validateChecklistUpdates(updates []models.ChecklistItem) error {
+	for _, item := range updates {
+		status := strings.ToUpper(string(item.Status))
+		if status != "PASS" && status != "FAIL" && status != "UNKNOWN" {
+			return fmt.Errorf("invalid status %s", item.Status)
+		}
+	}
+	return nil
+}
+
+func validateMetricUpdates(updates []models.Metric) error {
+	for _, m := range updates {
+		value := strings.TrimSpace(m.Value)
+		if def, ok := checklist.MetricByKey(m.Key); ok && !checklist.ValidMetricValue(def, value) {
+			return fmt.Errorf("invalid value for %s", m.Key)
+		}
+	}
+	return nil
+}
+
+func (s *Store) updateChecklistRows(rentalID string, updates []models.ChecklistItem) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	args := make([]any, 0, len(updates)*7+1)
+	b.WriteString(`UPDATE checklist_items SET status = CASE item_key`)
+	for _, item := range updates {
+		status := strings.ToUpper(string(item.Status))
+		b.WriteString(` WHEN ? THEN ?`)
+		args = append(args, item.Key, status)
+	}
+	b.WriteString(` ELSE status END, source = CASE item_key`)
+	for _, item := range updates {
+		source := item.Source
+		if source == "" {
+			source = "inspection"
+		}
+		b.WriteString(` WHEN ? THEN ?`)
+		args = append(args, item.Key, source)
+	}
+	b.WriteString(` ELSE source END, note = CASE item_key`)
+	for _, item := range updates {
+		b.WriteString(` WHEN ? THEN ?`)
+		args = append(args, item.Key, item.Note)
+	}
+	b.WriteString(` ELSE note END WHERE rental_id = ? AND item_key IN (`)
+	args = append(args, rentalID)
+	for i, item := range updates {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString("?")
+		args = append(args, item.Key)
+	}
+	b.WriteString(`)`)
+	_, err := s.DB.Exec(b.String(), args...)
+	return err
+}
+
+func (s *Store) updateMetricRows(rentalID string, updates []models.Metric) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	args := make([]any, 0, len(updates)*5+1)
+	b.WriteString(`UPDATE metrics SET value = CASE metric_key`)
+	for _, m := range updates {
+		b.WriteString(` WHEN ? THEN ?`)
+		args = append(args, m.Key, strings.TrimSpace(m.Value))
+	}
+	b.WriteString(` ELSE value END, note = CASE metric_key`)
+	for _, m := range updates {
+		b.WriteString(` WHEN ? THEN ?`)
+		args = append(args, m.Key, m.Note)
+	}
+	b.WriteString(` ELSE note END WHERE rental_id = ? AND metric_key IN (`)
+	args = append(args, rentalID)
+	for i, m := range updates {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString("?")
+		args = append(args, m.Key)
+	}
+	b.WriteString(`)`)
+	_, err := s.DB.Exec(b.String(), args...)
+	return err
+}
+
+func (s *Store) saveInspectionFields(rentalID string, notes, inspectionDate *string, inspectionBooked *bool) error {
+	rental, err := s.GetRental(rentalID)
+	if err != nil {
+		return err
+	}
+	if notes != nil {
+		rental.Notes = *notes
+	}
+	if inspectionDate != nil {
+		rental.InspectionDate = *inspectionDate
+	}
+	if inspectionBooked != nil {
+		rental.InspectionBooked = *inspectionBooked
+	}
+	_, err = s.DB.Exec(`UPDATE rentals SET notes=?, inspection_date=?, inspection_booked=?, updated_at=? WHERE id=?`,
+		rental.Notes, rental.InspectionDate, boolInt(rental.InspectionBooked), now(), rentalID)
+	return err
 }
 
 func (s *Store) RecomputeFlags(rentalID string) error {
@@ -454,17 +587,30 @@ func (s *Store) RecomputeFlags(rentalID string) error {
 	if _, err := s.DB.Exec(`DELETE FROM flags WHERE rental_id = ?`, rentalID); err != nil {
 		return err
 	}
-	for _, f := range computed {
-		_, err := s.DB.Exec(`INSERT INTO flags (id, rental_id, flag_type, item_key, label, reason, source) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			ids.New(), rentalID, f.Type, f.Key, f.Label, f.Reason, f.Source)
-		if err != nil {
-			return err
-		}
+	if err := s.insertFlags(rentalID, computed); err != nil {
+		return err
 	}
 	unmet, missing := flags.Counts(computed)
-	rental.UnmetCount = unmet
-	rental.MissingCount = missing
-	return s.SaveRental(rental)
+	_, err = s.DB.Exec(`UPDATE rentals SET unmet_count=?, missing_count=?, updated_at=? WHERE id=?`, unmet, missing, now(), rentalID)
+	return err
+}
+
+func (s *Store) insertFlags(rentalID string, computed []models.Flag) error {
+	if len(computed) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	args := make([]any, 0, len(computed)*7)
+	b.WriteString(`INSERT INTO flags (id, rental_id, flag_type, item_key, label, reason, source) VALUES `)
+	for i, f := range computed {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(`(?, ?, ?, ?, ?, ?, ?)`)
+		args = append(args, ids.New(), rentalID, f.Type, f.Key, f.Label, f.Reason, f.Source)
+	}
+	_, err := s.DB.Exec(b.String(), args...)
+	return err
 }
 
 func (s *Store) SaveScore(rentalID string, result models.ScoreBreakdown, rec, strengths, concerns string) error {

@@ -606,6 +606,104 @@ func TestIngestCreateUpsertLookupAndPreserveInspection(t *testing.T) {
 	}
 }
 
+func TestPatchDossierSavesInspectionFieldsTogether(t *testing.T) {
+	srv := testServer(t)
+	cookie := loginCookie(t, srv)
+
+	createBody := map[string]string{
+		"url":        "https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"pastedText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\n2 bedrooms\n2 bathrooms",
+	}
+	raw, _ := json.Marshal(createBody)
+	createReq := httptest.NewRequest(http.MethodPost, "/api/rentals", bytes.NewReader(raw))
+	createReq.Header.Set("Content-Type", "application/json")
+	createReq.AddCookie(cookie)
+	createRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
+	}
+	var created struct {
+		Rental struct {
+			ID string `json:"id"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+
+	payload := `{
+		"metrics":[{"key":"master_dims","value":"Large"},{"key":"floor_area","value":"102"}],
+		"items":[{"key":"bathtub","status":"PASS","source":"inspection"}],
+		"notes":"North facing balcony",
+		"inspectionDate":"2027-01-04",
+		"inspectionBooked":true
+	}`
+	req := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID+"/dossier", bytes.NewBufferString(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dossier save failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var detail struct {
+		Rental struct {
+			Notes            string `json:"notes"`
+			InspectionDate   string `json:"inspectionDate"`
+			InspectionBooked bool   `json:"inspectionBooked"`
+			MissingCount     int    `json:"missingCount"`
+		} `json:"rental"`
+		Metrics []struct {
+			Key   string `json:"key"`
+			Value string `json:"value"`
+		} `json:"metrics"`
+		Checklist []struct {
+			Key    string `json:"key"`
+			Status string `json:"status"`
+		} `json:"checklist"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail.Rental.Notes != "North facing balcony" || detail.Rental.InspectionDate != "2027-01-04" || !detail.Rental.InspectionBooked {
+		t.Fatalf("expected inspection fields to save, got %#v", detail.Rental)
+	}
+	foundMetric := false
+	for _, metric := range detail.Metrics {
+		if metric.Key == "master_dims" {
+			foundMetric = true
+			if metric.Value != "Large" {
+				t.Fatalf("expected master_dims Large, got %q", metric.Value)
+			}
+		}
+	}
+	if !foundMetric {
+		t.Fatal("expected master_dims metric")
+	}
+	foundItem := false
+	for _, item := range detail.Checklist {
+		if item.Key == "bathtub" {
+			foundItem = true
+			if item.Status != "PASS" {
+				t.Fatalf("expected bathtub PASS, got %q", item.Status)
+			}
+		}
+	}
+	if !foundItem {
+		t.Fatal("expected bathtub checklist item")
+	}
+
+	bad := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID+"/dossier", bytes.NewBufferString(`{"metrics":[{"key":"master_dims","value":"3.4 x 3.5"}]}`))
+	bad.Header.Set("Content-Type", "application/json")
+	bad.AddCookie(cookie)
+	badRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(badRec, bad)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected invalid closed metric 400, got %d %s", badRec.Code, badRec.Body.String())
+	}
+}
+
 func TestPatchMetricsRejectsInvalidClosedValue(t *testing.T) {
 	srv := testServer(t)
 	login := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"password":"pw"}`))

@@ -57,6 +57,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("POST /api/rentals/{id}/paste", s.pasteListing)
 	api.HandleFunc("PATCH /api/rentals/{id}/checklist", s.patchChecklist)
 	api.HandleFunc("PATCH /api/rentals/{id}/metrics", s.patchMetrics)
+	api.HandleFunc("PATCH /api/rentals/{id}/dossier", s.patchDossier)
 	api.HandleFunc("GET /api/rentals/{id}/flags", s.getFlags)
 	api.HandleFunc("POST /api/rentals/{id}/process", s.processOne)
 	api.HandleFunc("POST /api/rentals/process", s.processAll)
@@ -427,6 +428,44 @@ func (s *Server) patchMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail, _ := s.Store.GetDetail(id)
+	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) patchDossier(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Metrics          []models.Metric        `json:"metrics"`
+		Items            []models.ChecklistItem `json:"items"`
+		Checklist        []models.ChecklistItem `json:"checklist"`
+		Notes            *string                `json:"notes"`
+		InspectionDate   *string                `json:"inspectionDate"`
+		InspectionBooked *bool                  `json:"inspectionBooked"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	id := r.PathValue("id")
+	if _, err := s.Store.GetRental(id); err != nil {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	}
+	items := body.Items
+	if len(items) == 0 {
+		items = body.Checklist
+	}
+	if err := s.Store.SaveDossier(id, body.Metrics, items, body.Notes, body.InspectionDate, body.InspectionBooked); err != nil {
+		if err == sql.ErrNoRows {
+			writeError(w, http.StatusNotFound, "rental not found")
+			return
+		}
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	detail, err := s.Store.GetDetail(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	writeJSON(w, http.StatusOK, detail)
 }
 
