@@ -242,7 +242,7 @@ func attachMetricDef(m models.Metric) models.Metric {
 }
 
 func (s *Store) RefreshMetricDefs() error {
-	rows, err := s.DB.Query(`SELECT id, metric_key, COALESCE(value, '') FROM metrics`)
+	rows, err := s.DB.Query(`SELECT id, metric_key, COALESCE(label, ''), COALESCE(unit, ''), COALESCE(ideal, ''), COALESCE(value, '') FROM metrics`)
 	if err != nil {
 		return err
 	}
@@ -250,12 +250,15 @@ func (s *Store) RefreshMetricDefs() error {
 	type row struct {
 		id    string
 		key   string
+		label string
+		unit  string
+		ideal string
 		value string
 	}
 	var items []row
 	for rows.Next() {
 		var item row
-		if err := rows.Scan(&item.id, &item.key, &item.value); err != nil {
+		if err := rows.Scan(&item.id, &item.key, &item.label, &item.unit, &item.ideal, &item.value); err != nil {
 			return err
 		}
 		items = append(items, item)
@@ -271,6 +274,9 @@ func (s *Store) RefreshMetricDefs() error {
 		value := item.value
 		if !checklist.ValidMetricValue(def, value) {
 			value = ""
+		}
+		if item.label == def.Label && item.unit == def.Unit && item.ideal == def.Ideal && item.value == value {
+			continue
 		}
 		if _, err := s.DB.Exec(`UPDATE metrics SET label=?, unit=?, ideal=?, value=? WHERE id=?`, def.Label, def.Unit, def.Ideal, value, item.id); err != nil {
 			return err

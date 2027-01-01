@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"housereviwer/internal/ai"
@@ -26,6 +27,36 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	var live atomic.Value
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if next, ok := live.Load().(http.Handler); ok && next != nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == "/api/health" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte("{\"ok\":true,\"starting\":true}\n"))
+			return
+		}
+		http.Error(w, "starting", http.StatusServiceUnavailable)
+	})
+
+	addr := "0.0.0.0:" + cfg.Port
+	httpServer := &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      120 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	errCh := make(chan error, 1)
+	go func() {
+		log.Printf("house reviewer listening on %s", addr)
+		errCh <- httpServer.ListenAndServe()
+	}()
 
 	sqlDB, mode, err := db.Open(cfg)
 	if err != nil {
@@ -62,18 +93,9 @@ func main() {
 		Static: static,
 		DBMode: mode,
 	}
-
-	addr := "0.0.0.0:" + cfg.Port
-	httpServer := &http.Server{
-		Addr:              addr,
-		Handler:           srv.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      120 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-	log.Printf("house reviewer listening on %s (%s)", addr, mode)
-	if err := httpServer.ListenAndServe(); err != nil {
+	live.Store(srv.Handler())
+	log.Printf("house reviewer ready on %s (%s)", addr, mode)
+	if err := <-errCh; err != nil {
 		log.Fatal(err)
 	}
 }
