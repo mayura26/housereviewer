@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="House Reviewer">
+  <rect width="512" height="512" rx="96" fill="#F3EDE3"/>
+  <path d="M256 78 L438 214 H392 V404 H120 V214 H74 Z" fill="#1C1915"/>
+  <path d="M256 108 L404 218 H364 V214 H148 V218 H108 Z" fill="#B85A32"/>
+  <rect x="214" y="268" width="84" height="136" fill="#F3EDE3"/>
+  <circle cx="276" cy="338" r="7" fill="#B85A32"/>
+  <rect x="156" y="248" width="46" height="46" fill="#F3EDE3"/>
+  <rect x="310" y="248" width="46" height="46" fill="#F3EDE3"/>
+  <circle cx="392" cy="392" r="46" fill="#F3EDE3" stroke="#8F2D22" stroke-width="10"/>
+  <path d="M374 394 L388 408 L414 376" fill="none" stroke="#8F2D22" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

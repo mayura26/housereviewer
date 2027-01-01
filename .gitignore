@@ -1,0 +1,12 @@
+.env
+cookies.txt
+data/
+*.db
+*.db-journal
+bin/
+dist/
+housereviwer
+housereviwer.exe
+.DS_Store
+coverage.out
+frontend/node_modules/

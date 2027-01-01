@@ -1,0 +1,414 @@
+const api = {
+  async req(path, options = {}) {
+    const res = await fetch(path, {
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+      ...options,
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : {};
+    if (!res.ok) throw new Error(data.error || "Request failed");
+    return data;
+  },
+  session: () => api.req("/api/session"),
+  login: (password) => api.req("/api/login", { method: "POST", body: JSON.stringify({ password }) }),
+  logout: () => api.req("/api/logout", { method: "POST", body: "{}" }),
+  rentals: () => api.req("/api/rentals"),
+  rental: (id) => api.req(`/api/rentals/${id}`),
+  create: (url, pastedText) => api.req("/api/rentals", { method: "POST", body: JSON.stringify({ url, pastedText }) }),
+  paste: (id, pastedText) => api.req(`/api/rentals/${id}/paste`, { method: "POST", body: JSON.stringify({ pastedText }) }),
+  patchRental: (id, body) => api.req(`/api/rentals/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  patchChecklist: (id, items) => api.req(`/api/rentals/${id}/checklist`, { method: "PATCH", body: JSON.stringify({ items }) }),
+  patchMetrics: (id, metrics) => api.req(`/api/rentals/${id}/metrics`, { method: "PATCH", body: JSON.stringify({ metrics }) }),
+  processOne: (id) => api.req(`/api/rentals/${id}/process`, { method: "POST", body: "{}" }),
+  processAll: () => api.req("/api/rentals/process", { method: "POST", body: "{}" }),
+  chatState: () => api.req("/api/chat"),
+};
+
+function money(v) {
+  return v == null ? "Rent unknown" : `$${Number(v).toLocaleString("en-AU")}/week`;
+}
+
+function stamp(score, provisional) {
+  const value = score == null ? "—" : Math.round(score);
+  return `<div class="stamp"><div><strong>${value}</strong><small>${score == null ? "OPEN" : provisional ? "PROV" : "SCORE"}</small></div></div>`;
+}
+
+function studyLabel(rental) {
+  if (rental.hasStudy === true) return "study";
+  if (rental.hasStudy === false) return "no study";
+  return "study unknown";
+}
+
+function chips(rental) {
+  const bits = [];
+  if (rental.unmetCount) bits.push(`<span class="chip unmet">${rental.unmetCount} unmet</span>`);
+  if (rental.missingCount) bits.push(`<span class="chip missing">${rental.missingCount} missing</span>`);
+  if (rental.score != null) bits.push(`<span class="chip pass">${Math.round(rental.score)} / 100</span>`);
+  return bits.join("");
+}
+
+class HrApp extends HTMLElement {
+  constructor() {
+    super();
+    this.state = {
+      authed: false,
+      view: "board",
+      rentals: [],
+      selectedId: null,
+      detail: null,
+      error: "",
+      busy: false,
+      compareIds: [],
+      chatMessages: [],
+      chatDraft: "",
+    };
+  }
+
+  async connectedCallback() {
+    try {
+      const session = await api.session();
+      this.state.authed = session.authenticated;
+      if (this.state.authed) await this.refresh();
+    } catch (err) {
+      this.state.error = err.message;
+    }
+    this.render();
+  }
+
+  async refresh() {
+    this.state.rentals = await api.rentals();
+    if (this.state.selectedId) {
+      this.state.detail = await api.rental(this.state.selectedId);
+    }
+    const chat = await api.chatState();
+    this.state.chatMessages = chat.messages || [];
+  }
+
+  setView(view) {
+    this.state.view = view;
+    this.render();
+  }
+
+  async openRental(id) {
+    this.state.selectedId = id;
+    this.state.detail = await api.rental(id);
+    this.state.view = "dossier";
+    this.render();
+  }
+
+  render() {
+    if (!this.state.authed) {
+      this.innerHTML = `<div class="login-wrap"><form class="login-card" id="login-form">
+        <div class="kicker">Inspection desk</div>
+        <h1>House Reviewer</h1>
+        <p>A field notebook for apartments you are actually going to stand inside.</p>
+        <label>Password</label>
+        <input type="password" name="password" autocomplete="current-password" />
+        <p class="error">${this.state.error || ""}</p>
+        <button class="btn copper" type="submit">Open the ledger</button>
+      </form></div>`;
+      this.querySelector("#login-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        this.state.error = "";
+        try {
+          await api.login(new FormData(e.target).get("password"));
+          this.state.authed = true;
+          await this.refresh();
+        } catch (err) {
+          this.state.error = err.message;
+        }
+        this.render();
+      });
+      return;
+    }
+
+    this.innerHTML = `<div class="shell">
+      <header class="topbar">
+        <div class="brand">House Reviewer<span>Rental inspection dossier</span></div>
+        <div class="desktop-nav row">
+          ${this.navButtons()}
+          <button class="btn secondary" id="logout">Logout</button>
+        </div>
+      </header>
+      <main class="main">${this.viewHTML()}</main>
+      <nav class="bottom-nav">${this.navButtons()}</nav>
+    </div>`;
+    this.bind();
+  }
+
+  navButtons() {
+    return ["board", "add", "compare", "chat"].map((view) => {
+      const label = { board: "Board", add: "Add", compare: "Compare", chat: "Chat" }[view];
+      return `<button data-view="${view}" class="${this.state.view === view ? "active" : ""}"><span class="nav-label">${label}</span></button>`;
+    }).join("");
+  }
+
+  viewHTML() {
+    if (this.state.view === "add") return this.addHTML();
+    if (this.state.view === "compare") return this.compareHTML();
+    if (this.state.view === "chat") return this.chatHTML();
+    if (this.state.view === "dossier") return this.dossierHTML();
+    return this.boardHTML();
+  }
+
+  boardHTML() {
+    const cards = this.state.rentals.map((r, i) => `<article class="card" role="button" tabindex="0" data-open="${r.id}" style="animation-delay:${i * 40}ms">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <div class="kicker">${r.suburb || r.source}</div>
+          <h3>${r.address || r.listingTitle || "Untitled listing"}</h3>
+          <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath</div>
+        </div>
+        ${stamp(r.score, r.scoreProvisional)}
+      </div>
+      <div class="chips">${chips(r)}</div>
+    </article>`).join("") || `<div class="panel" style="padding:18px">No apartments yet. Add a listing URL to start the dossier.</div>`;
+
+    const selected = this.state.detail ? this.dossierInner(this.state.detail) : `<div class="panel" style="padding:18px">Select an apartment to read the flags, checklist, and score.</div>`;
+    return `<div class="row" style="justify-content:space-between;margin-bottom:14px">
+        <h2>Viewing board</h2>
+        <button class="btn" id="process-all">Process all</button>
+      </div>
+      <div class="grid board">
+        <div class="grid">${cards}</div>
+        <div class="desktop-only">${window.innerWidth >= 900 ? selected : ""}</div>
+      </div>`;
+  }
+
+  addHTML() {
+    return `<section class="panel" style="padding:20px">
+      <div class="kicker">New candidate</div>
+      <h2>Add a listing</h2>
+      <p>Paste a realestate.com.au or domain.com.au URL. If the page cannot be read, paste the listing text as well.</p>
+      <form id="add-form" class="grid">
+        <label>Listing URL</label>
+        <input name="url" placeholder="https://www.realestate.com.au/property-apartment-nsw-zetland-433597962" required />
+        <label>Listing text, if the fetch is blocked</label>
+        <textarea name="pastedText" placeholder="Paste the address, rent, features, and description"></textarea>
+        <p class="error">${this.state.error || ""}</p>
+        <button class="btn copper" ${this.state.busy ? "disabled" : ""}>${this.state.busy ? "Reading listing…" : "Build dossier"}</button>
+      </form>
+    </section>`;
+  }
+
+  dossierHTML() {
+    if (!this.state.detail) return this.boardHTML();
+    return this.dossierInner(this.state.detail);
+  }
+
+  dossierInner(detail) {
+    const r = detail.rental;
+    const unmet = (detail.flags || []).filter((f) => f.type === "unmet");
+    const missing = (detail.flags || []).filter((f) => f.type === "missing");
+    const sections = {};
+    for (const item of detail.checklist || []) {
+      sections[item.section] ||= [];
+      sections[item.section].push(item);
+    }
+    const checklist = Object.entries(sections).map(([section, items]) => `<section class="section">
+      <h2>${section}</h2>
+      ${items.map((item) => `<div class="check-row">
+        <div>
+          <strong>${item.label}</strong>
+          <div class="meta">${item.note || (item.inspectionOnly ? "Verify at inspection" : "From listing if stated")}</div>
+        </div>
+        <div class="status-btns">
+          ${["PASS", "FAIL", "UNKNOWN"].map((st) => `<button class="status-btn ${st.toLowerCase()} ${item.status === st ? "active" : ""}" data-key="${item.key}" data-status="${st}">${st[0]}</button>`).join("")}
+        </div>
+      </div>`).join("")}
+    </section>`).join("");
+
+    const pasteBox = r.scrapeStatus === "blocked" ? `<form id="paste-form" class="notice grid">
+      <strong>The listing page could not be read automatically.</strong>
+      <textarea name="pastedText" placeholder="Paste the listing text"></textarea>
+      <button class="btn">Extract from pasted text</button>
+    </form>` : "";
+
+    return `<article class="dossier">
+      <div class="dossier-head">
+        <div>
+          <div class="kicker">${r.source} · ${r.scrapeStatus}</div>
+          <h2>${r.address || r.listingTitle || "Apartment dossier"}</h2>
+          <div class="meta">${money(r.weeklyRent)} · ${r.bedrooms ?? "?"} bed · ${r.bathrooms ?? "?"} bath · ${studyLabel(r)}</div>
+          <p>${r.listingDescription ? r.listingDescription.slice(0, 420) : ""}</p>
+        </div>
+        ${stamp(r.score, r.scoreProvisional)}
+      </div>
+      ${pasteBox}
+      <section class="flags-panel">
+        <div class="kicker">Flags before any recommendation</div>
+        <h3>Unmet requirements</h3>
+        ${unmet.length ? `<ul class="flag-list">${unmet.map((f) => `<li><strong>${f.label}</strong>${f.reason}</li>`).join("")}</ul>` : `<p>No confirmed unmet hard requirements.</p>`}
+        <h3>Missing information</h3>
+        ${missing.length ? `<ul class="flag-list">${missing.map((f) => `<li><strong>${f.label}</strong>${f.reason}</li>`).join("")}</ul>` : `<p>No missing information flagged.</p>`}
+      </section>
+      <div class="row">
+        <button class="btn copper" id="process-one">Process score</button>
+        <a class="btn secondary" href="${r.url}" target="_blank" rel="noreferrer">Open listing</a>
+      </div>
+      ${r.recommendation ? `<p class="notice">${r.recommendation}</p>` : ""}
+      <section class="section">
+        <h2>Key metrics</h2>
+        <div class="metrics">${(detail.metrics || []).map((m) => `<label class="metric">${m.label}<input data-metric="${m.key}" value="${m.value || ""}" /><small>${m.ideal || ""}</small></label>`).join("")}</div>
+        <button class="btn secondary" id="save-metrics">Save metrics</button>
+      </section>
+      <section class="section">
+        <h2>Inspection notes</h2>
+        <input id="inspection-date" type="date" value="${r.inspectionDate || ""}" />
+        <textarea id="notes">${r.notes || ""}</textarea>
+        <button class="btn secondary" id="save-notes">Save notes</button>
+      </section>
+      ${checklist}
+    </article>`;
+  }
+
+  compareHTML() {
+    const selected = this.state.rentals.filter((r) => this.state.compareIds.includes(r.id));
+    return `<section>
+      <h2>Compare apartments</h2>
+      <div class="chips">${this.state.rentals.map((r) => `<button class="chip ${this.state.compareIds.includes(r.id) ? "pass" : ""}" data-compare="${r.id}">${r.address || r.listingTitle || "Listing"}</button>`).join("")}</div>
+      <div class="row" style="margin:12px 0"><button class="btn" id="process-all">Process all</button></div>
+      ${selected.length < 2 ? `<p>Select at least two apartments.</p>` : `<table class="compare-table">
+        <thead><tr><th></th>${selected.map((r) => `<th>${r.address || "Listing"}</th>`).join("")}</tr></thead>
+        <tbody>
+          <tr><td>Score</td>${selected.map((r) => `<td>${r.score == null ? "—" : Math.round(r.score)}${r.scoreProvisional ? " provisional" : ""}</td>`).join("")}</tr>
+          <tr><td>Rent</td>${selected.map((r) => `<td>${money(r.weeklyRent)}</td>`).join("")}</tr>
+          <tr><td>Unmet</td>${selected.map((r) => `<td>${r.unmetCount}</td>`).join("")}</tr>
+          <tr><td>Missing</td>${selected.map((r) => `<td>${r.missingCount}</td>`).join("")}</tr>
+          <tr><td>Recommendation</td>${selected.map((r) => `<td>${r.recommendation || "Not processed"}</td>`).join("")}</tr>
+        </tbody>
+      </table>`}
+    </section>`;
+  }
+
+  chatHTML() {
+    return `<div class="workspace">
+      <section class="panel" style="padding:18px">
+        <h2>Apartment counsel</h2>
+        <div class="chips">${this.state.rentals.map((r) => `<button class="chip ${this.state.compareIds.includes(r.id) ? "pass" : ""}" data-compare="${r.id}">${r.address || "Listing"}</button>`).join("")}</div>
+        <div class="chat-log" id="chat-log">${this.state.chatMessages.map((m) => `<div class="bubble ${m.role}">${escapeHTML(m.content)}</div>`).join("") || "<p>Ask which apartment is stronger, or what still needs checking.</p>"}</div>
+        <form id="chat-form" class="grid" style="margin-top:12px">
+          <textarea name="message" placeholder="Compare Zetland and the Domain listing against the checklist">${this.state.chatDraft}</textarea>
+          <button class="btn copper">Send</button>
+        </form>
+      </section>
+      <aside class="chat-rail panel" style="padding:18px">
+        <div class="kicker">Keep flags in view</div>
+        ${this.state.rentals.map((r) => `<p><strong>${r.address || "Listing"}</strong><br>${r.unmetCount} unmet · ${r.missingCount} missing</p>`).join("")}
+      </aside>
+    </div>`;
+  }
+
+  bind() {
+    this.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => this.setView(btn.dataset.view)));
+    this.querySelector("#logout")?.addEventListener("click", async () => {
+      await api.logout();
+      this.state.authed = false;
+      this.render();
+    });
+    this.querySelectorAll("[data-open]").forEach((card) => card.addEventListener("click", () => this.openRental(card.dataset.open)));
+    this.querySelector("#process-all")?.addEventListener("click", async () => {
+      this.state.busy = true;
+      this.render();
+      await api.processAll();
+      await this.refresh();
+      this.state.busy = false;
+      this.render();
+    });
+    this.querySelector("#add-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      this.state.busy = true;
+      this.state.error = "";
+      this.render();
+      try {
+        const detail = await api.create(fd.get("url"), fd.get("pastedText"));
+        this.state.selectedId = detail.rental.id;
+        this.state.detail = detail;
+        await this.refresh();
+        this.state.view = "dossier";
+      } catch (err) {
+        this.state.error = err.message;
+      }
+      this.state.busy = false;
+      this.render();
+    });
+    this.querySelector("#paste-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const text = new FormData(e.target).get("pastedText");
+      this.state.detail = await api.paste(this.state.selectedId, text);
+      await this.refresh();
+      this.render();
+    });
+    this.querySelector("#process-one")?.addEventListener("click", async () => {
+      this.state.detail = await api.processOne(this.state.selectedId);
+      await this.refresh();
+      this.render();
+    });
+    this.querySelectorAll("[data-key]").forEach((btn) => btn.addEventListener("click", async () => {
+      this.state.detail = await api.patchChecklist(this.state.selectedId, [{ key: btn.dataset.key, status: btn.dataset.status, source: "inspection" }]);
+      await this.refresh();
+      this.render();
+    }));
+    this.querySelector("#save-metrics")?.addEventListener("click", async () => {
+      const metrics = [...this.querySelectorAll("[data-metric]")].map((input) => ({ key: input.dataset.metric, value: input.value }));
+      this.state.detail = await api.patchMetrics(this.state.selectedId, metrics);
+      this.render();
+    });
+    this.querySelector("#save-notes")?.addEventListener("click", async () => {
+      this.state.detail = await api.patchRental(this.state.selectedId, {
+        inspectionDate: this.querySelector("#inspection-date").value,
+        notes: this.querySelector("#notes").value,
+      });
+      this.render();
+    });
+    this.querySelectorAll("[data-compare]").forEach((btn) => btn.addEventListener("click", () => {
+      const id = btn.dataset.compare;
+      this.state.compareIds = this.state.compareIds.includes(id) ? this.state.compareIds.filter((x) => x !== id) : [...this.state.compareIds, id];
+      this.render();
+    }));
+    this.querySelector("#chat-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const message = new FormData(e.target).get("message");
+      this.state.chatMessages.push({ role: "user", content: message });
+      this.state.chatDraft = "";
+      this.render();
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, rentalIds: this.state.compareIds }),
+      });
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let assistant = { role: "assistant", content: "" };
+      this.state.chatMessages.push(assistant);
+      let buffer = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n");
+        buffer = parts.pop() || "";
+        for (const line of parts) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const payload = JSON.parse(line.slice(6));
+            if (payload.delta) assistant.content += payload.delta;
+          } catch {}
+        }
+        this.render();
+      }
+      await this.refresh();
+      this.state.view = "chat";
+      this.render();
+    });
+  }
+}
+
+function escapeHTML(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+customElements.define("hr-app", HrApp);

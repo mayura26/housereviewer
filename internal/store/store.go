@@ -1,0 +1,420 @@
+package store
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"housereviwer/internal/checklist"
+	"housereviwer/internal/flags"
+	"housereviwer/internal/ids"
+	"housereviwer/internal/models"
+)
+
+type Store struct {
+	DB *sql.DB
+}
+
+func New(db *sql.DB) *Store {
+	return &Store{DB: db}
+}
+
+func now() string {
+	return time.Now().UTC().Format(time.RFC3339)
+}
+
+func (s *Store) ListRentals() ([]models.Rental, error) {
+	rows, err := s.DB.Query(`SELECT id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at FROM rentals ORDER BY updated_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Rental
+	for rows.Next() {
+		r, err := scanRental(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	if out == nil {
+		out = []models.Rental{}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) GetRental(id string) (models.Rental, error) {
+	row := s.DB.QueryRow(`SELECT id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at FROM rentals WHERE id = ?`, id)
+	return scanRental(row)
+}
+
+func (s *Store) GetDetail(id string) (models.RentalDetail, error) {
+	rental, err := s.GetRental(id)
+	if err != nil {
+		return models.RentalDetail{}, err
+	}
+	items, err := s.Checklist(id)
+	if err != nil {
+		return models.RentalDetail{}, err
+	}
+	metrics, err := s.Metrics(id)
+	if err != nil {
+		return models.RentalDetail{}, err
+	}
+	fl, err := s.Flags(id)
+	if err != nil {
+		return models.RentalDetail{}, err
+	}
+	score, err := s.Score(id)
+	if err != nil && err != sql.ErrNoRows {
+		return models.RentalDetail{}, err
+	}
+	detail := models.RentalDetail{Rental: rental, Checklist: items, Metrics: metrics, Flags: fl}
+	if err == nil {
+		detail.Score = &score
+	}
+	return detail, nil
+}
+
+func (s *Store) CreateRentalShell(url, source string) (models.Rental, error) {
+	id := ids.New()
+	ts := now()
+	r := models.Rental{
+		ID:           id,
+		URL:          url,
+		Source:       source,
+		ScrapeStatus: "pending",
+		CreatedAt:    ts,
+		UpdatedAt:    ts,
+	}
+	_, err := s.DB.Exec(`INSERT INTO rentals (id, url, source, scrape_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+		r.ID, r.URL, r.Source, r.ScrapeStatus, r.CreatedAt, r.UpdatedAt)
+	if err != nil {
+		return r, err
+	}
+	if err := s.seedChecklist(id); err != nil {
+		return r, err
+	}
+	if err := s.seedMetrics(id); err != nil {
+		return r, err
+	}
+	return r, s.RecomputeFlags(id)
+}
+
+func (s *Store) seedChecklist(rentalID string) error {
+	for i, def := range checklist.Items() {
+		_, err := s.DB.Exec(`INSERT INTO checklist_items (id, rental_id, section, item_key, label, essential, inspection_only, status, source, note, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, 'UNKNOWN', 'listing', '', ?)`,
+			ids.New(), rentalID, def.Section, def.Key, def.Label, boolInt(def.Essential), boolInt(def.InspectionOnly), i)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) seedMetrics(rentalID string) error {
+	for _, def := range checklist.Metrics() {
+		_, err := s.DB.Exec(`INSERT INTO metrics (id, rental_id, metric_key, label, value, unit, ideal, note) VALUES (?, ?, ?, ?, '', ?, ?, '')`,
+			ids.New(), rentalID, def.Key, def.Label, def.Unit, def.Ideal)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) SaveRental(r models.Rental) error {
+	r.UpdatedAt = now()
+	_, err := s.DB.Exec(`UPDATE rentals SET url=?, source=?, address=?, suburb=?, weekly_rent=?, bedrooms=?, bathrooms=?, parking=?, has_study=?, furnished=?, availability=?, lease_duration=?, floor_area=?, listing_title=?, listing_description=?, listing_json=?, raw_extract=?, scrape_status=?, scrape_error=?, inspection_date=?, notes=?, score=?, score_provisional=?, unmet_count=?, missing_count=?, recommendation=?, strengths=?, concerns=?, updated_at=? WHERE id=?`,
+		r.URL, r.Source, r.Address, r.Suburb, r.WeeklyRent, r.Bedrooms, r.Bathrooms, r.Parking, boolPtrInt(r.HasStudy), r.Furnished, r.Availability, r.LeaseDuration, r.FloorArea, r.ListingTitle, r.ListingDescription, r.ListingJSON, r.RawExtract, r.ScrapeStatus, r.ScrapeError, r.InspectionDate, r.Notes, r.Score, boolInt(r.ScoreProvisional), r.UnmetCount, r.MissingCount, r.Recommendation, r.Strengths, r.Concerns, r.UpdatedAt, r.ID)
+	return err
+}
+
+func (s *Store) Checklist(rentalID string) ([]models.ChecklistItem, error) {
+	rows, err := s.DB.Query(`SELECT id, rental_id, section, item_key, label, essential, inspection_only, status, source, note, sort_order FROM checklist_items WHERE rental_id = ? ORDER BY sort_order`, rentalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.ChecklistItem
+	for rows.Next() {
+		var item models.ChecklistItem
+		var essential, inspection int
+		var status string
+		if err := rows.Scan(&item.ID, &item.RentalID, &item.Section, &item.Key, &item.Label, &essential, &inspection, &status, &item.Source, &item.Note, &item.SortOrder); err != nil {
+			return nil, err
+		}
+		item.Essential = essential == 1
+		item.InspectionOnly = inspection == 1
+		item.Status = models.Status(status)
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Metrics(rentalID string) ([]models.Metric, error) {
+	rows, err := s.DB.Query(`SELECT id, rental_id, metric_key, label, value, unit, ideal, note FROM metrics WHERE rental_id = ?`, rentalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Metric
+	for rows.Next() {
+		var m models.Metric
+		if err := rows.Scan(&m.ID, &m.RentalID, &m.Key, &m.Label, &m.Value, &m.Unit, &m.Ideal, &m.Note); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Flags(rentalID string) ([]models.Flag, error) {
+	rows, err := s.DB.Query(`SELECT id, rental_id, flag_type, item_key, label, reason, source FROM flags WHERE rental_id = ? ORDER BY flag_type, label`, rentalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.Flag
+	for rows.Next() {
+		var f models.Flag
+		if err := rows.Scan(&f.ID, &f.RentalID, &f.Type, &f.Key, &f.Label, &f.Reason, &f.Source); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	if out == nil {
+		out = []models.Flag{}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Score(rentalID string) (models.ScoreBreakdown, error) {
+	var b models.ScoreBreakdown
+	var provisional int
+	err := s.DB.QueryRow(`SELECT rental_id, space_layout, location_commutes, value_for_money, light_outdoor, condition_comfort, building_amenities, total, provisional, notes, updated_at FROM score_breakdown WHERE rental_id = ?`, rentalID).
+		Scan(&b.RentalID, &b.SpaceLayout, &b.LocationCommutes, &b.ValueForMoney, &b.LightOutdoor, &b.ConditionComfort, &b.BuildingAmenities, &b.Total, &provisional, &b.Notes, &b.UpdatedAt)
+	b.Provisional = provisional == 1
+	return b, err
+}
+
+func (s *Store) SaveChecklist(rentalID string, updates []models.ChecklistItem) error {
+	for _, item := range updates {
+		status := strings.ToUpper(string(item.Status))
+		if status != "PASS" && status != "FAIL" && status != "UNKNOWN" {
+			return fmt.Errorf("invalid status %s", item.Status)
+		}
+		source := item.Source
+		if source == "" {
+			source = "inspection"
+		}
+		_, err := s.DB.Exec(`UPDATE checklist_items SET status=?, source=?, note=? WHERE rental_id=? AND item_key=?`,
+			status, source, item.Note, rentalID, item.Key)
+		if err != nil {
+			return err
+		}
+	}
+	return s.RecomputeFlags(rentalID)
+}
+
+func (s *Store) SaveMetrics(rentalID string, updates []models.Metric) error {
+	for _, m := range updates {
+		_, err := s.DB.Exec(`UPDATE metrics SET value=?, note=? WHERE rental_id=? AND metric_key=?`, m.Value, m.Note, rentalID, m.Key)
+		if err != nil {
+			return err
+		}
+	}
+	return s.RecomputeFlags(rentalID)
+}
+
+func (s *Store) ReplaceChecklist(items []models.ChecklistItem) error {
+	for _, item := range items {
+		_, err := s.DB.Exec(`UPDATE checklist_items SET status=?, source=?, note=? WHERE rental_id=? AND item_key=?`,
+			string(item.Status), item.Source, item.Note, item.RentalID, item.Key)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) ReplaceMetrics(metrics []models.Metric) error {
+	for _, m := range metrics {
+		_, err := s.DB.Exec(`UPDATE metrics SET value=?, note=? WHERE id=?`, m.Value, m.Note, m.ID)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) RecomputeFlags(rentalID string) error {
+	rental, err := s.GetRental(rentalID)
+	if err != nil {
+		return err
+	}
+	items, err := s.Checklist(rentalID)
+	if err != nil {
+		return err
+	}
+	metrics, err := s.Metrics(rentalID)
+	if err != nil {
+		return err
+	}
+	computed := flags.Compute(rental, items, metrics)
+	if _, err := s.DB.Exec(`DELETE FROM flags WHERE rental_id = ?`, rentalID); err != nil {
+		return err
+	}
+	for _, f := range computed {
+		_, err := s.DB.Exec(`INSERT INTO flags (id, rental_id, flag_type, item_key, label, reason, source) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			ids.New(), rentalID, f.Type, f.Key, f.Label, f.Reason, f.Source)
+		if err != nil {
+			return err
+		}
+	}
+	unmet, missing := flags.Counts(computed)
+	rental.UnmetCount = unmet
+	rental.MissingCount = missing
+	return s.SaveRental(rental)
+}
+
+func (s *Store) SaveScore(rentalID string, result models.ScoreBreakdown, rec, strengths, concerns string) error {
+	result.RentalID = rentalID
+	result.UpdatedAt = now()
+	_, err := s.DB.Exec(`INSERT INTO score_breakdown (rental_id, space_layout, location_commutes, value_for_money, light_outdoor, condition_comfort, building_amenities, total, provisional, notes, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(rental_id) DO UPDATE SET space_layout=excluded.space_layout, location_commutes=excluded.location_commutes, value_for_money=excluded.value_for_money, light_outdoor=excluded.light_outdoor, condition_comfort=excluded.condition_comfort, building_amenities=excluded.building_amenities, total=excluded.total, provisional=excluded.provisional, notes=excluded.notes, updated_at=excluded.updated_at`,
+		rentalID, result.SpaceLayout, result.LocationCommutes, result.ValueForMoney, result.LightOutdoor, result.ConditionComfort, result.BuildingAmenities, result.Total, boolInt(result.Provisional), result.Notes, result.UpdatedAt)
+	if err != nil {
+		return err
+	}
+	rental, err := s.GetRental(rentalID)
+	if err != nil {
+		return err
+	}
+	rental.Score = result.Total
+	rental.ScoreProvisional = result.Provisional
+	rental.Recommendation = rec
+	rental.Strengths = strengths
+	rental.Concerns = concerns
+	return s.SaveRental(rental)
+}
+
+func (s *Store) CreateThread(title string, rentalIDs []string) (models.ChatThread, error) {
+	raw, _ := json.Marshal(rentalIDs)
+	t := models.ChatThread{ID: ids.New(), Title: title, RentalIDs: rentalIDs, CreatedAt: now(), UpdatedAt: now()}
+	_, err := s.DB.Exec(`INSERT INTO chat_threads (id, title, rental_ids, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`, t.ID, t.Title, string(raw), t.CreatedAt, t.UpdatedAt)
+	return t, err
+}
+
+func (s *Store) GetThread(id string) (models.ChatThread, error) {
+	var t models.ChatThread
+	var raw string
+	err := s.DB.QueryRow(`SELECT id, title, rental_ids, created_at, updated_at FROM chat_threads WHERE id = ?`, id).Scan(&t.ID, &t.Title, &raw, &t.CreatedAt, &t.UpdatedAt)
+	if err != nil {
+		return t, err
+	}
+	_ = json.Unmarshal([]byte(raw), &t.RentalIDs)
+	return t, nil
+}
+
+func (s *Store) LatestThread() (models.ChatThread, error) {
+	var t models.ChatThread
+	var raw string
+	err := s.DB.QueryRow(`SELECT id, title, rental_ids, created_at, updated_at FROM chat_threads ORDER BY updated_at DESC LIMIT 1`).Scan(&t.ID, &t.Title, &raw, &t.CreatedAt, &t.UpdatedAt)
+	if err != nil {
+		return t, err
+	}
+	_ = json.Unmarshal([]byte(raw), &t.RentalIDs)
+	return t, nil
+}
+
+func (s *Store) AddMessage(threadID, role, content string) (models.ChatMessage, error) {
+	m := models.ChatMessage{ID: ids.New(), ThreadID: threadID, Role: role, Content: content, CreatedAt: now()}
+	_, err := s.DB.Exec(`INSERT INTO chat_messages (id, thread_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)`, m.ID, m.ThreadID, m.Role, m.Content, m.CreatedAt)
+	if err != nil {
+		return m, err
+	}
+	_, err = s.DB.Exec(`UPDATE chat_threads SET updated_at = ? WHERE id = ?`, now(), threadID)
+	return m, err
+}
+
+func (s *Store) Messages(threadID string) ([]models.ChatMessage, error) {
+	rows, err := s.DB.Query(`SELECT id, thread_id, role, content, created_at FROM chat_messages WHERE thread_id = ? ORDER BY created_at`, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []models.ChatMessage
+	for rows.Next() {
+		var m models.ChatMessage
+		if err := rows.Scan(&m.ID, &m.ThreadID, &m.Role, &m.Content, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	if out == nil {
+		out = []models.ChatMessage{}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteRental(id string) error {
+	_, err := s.DB.Exec(`DELETE FROM rentals WHERE id = ?`, id)
+	return err
+}
+
+type scanner interface {
+	Scan(dest ...any) error
+}
+
+func scanRental(row scanner) (models.Rental, error) {
+	var r models.Rental
+	var hasStudy sql.NullInt64
+	var provisional int
+	var address, suburb, furnished, availability, lease, title, desc, listingJSON, raw, scrapeErr, inspection, notes, rec, strengths, concerns sql.NullString
+	err := row.Scan(&r.ID, &r.URL, &r.Source, &address, &suburb, &r.WeeklyRent, &r.Bedrooms, &r.Bathrooms, &r.Parking, &hasStudy, &furnished, &availability, &lease, &r.FloorArea, &title, &desc, &listingJSON, &raw, &r.ScrapeStatus, &scrapeErr, &inspection, &notes, &r.Score, &provisional, &r.UnmetCount, &r.MissingCount, &rec, &strengths, &concerns, &r.CreatedAt, &r.UpdatedAt)
+	if err != nil {
+		return r, err
+	}
+	if hasStudy.Valid {
+		v := hasStudy.Int64 == 1
+		r.HasStudy = &v
+	}
+	r.Address = address.String
+	r.Suburb = suburb.String
+	r.Furnished = furnished.String
+	r.Availability = availability.String
+	r.LeaseDuration = lease.String
+	r.ListingTitle = title.String
+	r.ListingDescription = desc.String
+	r.ListingJSON = listingJSON.String
+	r.RawExtract = raw.String
+	r.ScrapeError = scrapeErr.String
+	r.InspectionDate = inspection.String
+	r.Notes = notes.String
+	r.Recommendation = rec.String
+	r.Strengths = strengths.String
+	r.Concerns = concerns.String
+	r.ScoreProvisional = provisional == 1
+	return r, nil
+}
+
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+func boolPtrInt(v *bool) any {
+	if v == nil {
+		return nil
+	}
+	if *v {
+		return 1
+	}
+	return 0
+}

@@ -1,0 +1,97 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"housereviwer/internal/ai"
+	"housereviwer/internal/auth"
+	"housereviwer/internal/db"
+	"housereviwer/internal/store"
+)
+
+func testServer(t *testing.T) *Server {
+	t.Helper()
+	dir := t.TempDir()
+	sqlDB, _, err := db.OpenLocalForTest(filepath.Join(dir, "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sqlDB.Close() })
+	migration, err := os.ReadFile(filepath.Join("..", "..", "migrations", "001_init.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(sqlDB, string(migration)); err != nil {
+		t.Fatal(err)
+	}
+	return &Server{
+		Store:  store.New(sqlDB),
+		Auth:   auth.New("pw", "secret"),
+		AI:     ai.New("", "gpt-5.4"),
+		DBMode: "test",
+	}
+}
+
+func TestUnauthorizedAPI(t *testing.T) {
+	srv := testServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/rentals", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+}
+
+func TestLoginAndPasteIngestFlags(t *testing.T) {
+	srv := testServer(t)
+	login := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"password":"pw"}`))
+	login.Header.Set("Content-Type", "application/json")
+	loginRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(loginRec, login)
+	if loginRec.Code != 200 {
+		t.Fatalf("login failed: %d %s", loginRec.Code, loginRec.Body.String())
+	}
+	cookie := loginRec.Result().Cookies()[0]
+
+	body := map[string]string{
+		"url": "https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"pastedText": `930/20 Gadigal Ave, Zetland, NSW 2017
+$1,150 per week
+Available now
+2 bedder+Study
+2 bathrooms
+ensuite with bath
+Air conditioning
+Secure parking`,
+	}
+	raw, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/api/rentals", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var detail struct {
+		Rental struct {
+			UnmetCount   int `json:"unmetCount"`
+			MissingCount int `json:"missingCount"`
+		} `json:"rental"`
+		Flags []struct {
+			Type string `json:"type"`
+		} `json:"flags"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail.Rental.MissingCount == 0 {
+		t.Fatal("expected missing information flags after listing ingest")
+	}
+}
