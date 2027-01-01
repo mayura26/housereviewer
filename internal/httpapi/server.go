@@ -226,7 +226,7 @@ func (s *Server) ingest(r *http.Request, rental models.Rental, pasted string) (m
 			status = status + "+gpt"
 		}
 	}
-	facts = fillListingMedia(rental.URL, facts, html, text)
+	facts = fillListingMedia(rental.URL, facts, html, text, false)
 
 	apply.FactsToRental(&rental, facts)
 	raw, _ := json.Marshal(facts)

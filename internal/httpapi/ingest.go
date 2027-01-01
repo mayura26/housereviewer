@@ -107,10 +107,6 @@ func (s *Server) ingestGuard(next http.Handler) http.Handler {
 			return
 		}
 		s.ingestLimiter().resetFailedAuth(ip)
-		if !s.ingestLimiter().allowAuthenticated(ip) {
-			writeError(w, http.StatusTooManyRequests, "rate limit exceeded")
-			return
-		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -270,7 +266,7 @@ func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ing
 
 	if text != "" {
 		extracted := listings.HeuristicExtract(text)
-		if s.AI != nil && s.AI.Enabled() {
+		if !listingFactsHaveValues(facts) && s.AI != nil && s.AI.Enabled() {
 			aiFacts, err := s.AI.ExtractListing(r.Context(), rental.Source, rental.URL, text)
 			if err != nil {
 				log.Printf("ingest extract failed for %s: %v", rental.ID, err)
@@ -317,7 +313,8 @@ func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ing
 		facts = listings.MergeFacts(facts, body.listingFacts())
 	}
 
-	facts = fillListingMedia(rental.URL, facts, html, text)
+	skipFetch := strings.TrimSpace(body.ListingText) != "" || strings.TrimSpace(body.ImageURL) != ""
+	facts = fillListingMedia(rental.URL, facts, html, text, skipFetch)
 	apply.FactsToRental(&rental, facts)
 	raw, _ := json.Marshal(facts)
 	rental.ListingJSON = string(raw)
@@ -382,9 +379,9 @@ func (body ingestUpsertRequest) listingFacts() models.ListingFacts {
 	}
 }
 
-func fillListingMedia(listingURL string, facts models.ListingFacts, html, text string) models.ListingFacts {
+func fillListingMedia(listingURL string, facts models.ListingFacts, html, text string, skipFetch bool) models.ListingFacts {
 	facts = listings.EnrichFacts(facts, html, text)
-	if html != "" || (facts.ImageURL != "" && len(facts.InspectionTimes) > 0) {
+	if skipFetch || html != "" || (facts.ImageURL != "" && len(facts.InspectionTimes) > 0) {
 		return facts
 	}
 	fetched := listings.FetchPage(listingURL)

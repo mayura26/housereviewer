@@ -46,7 +46,7 @@ with HTTP `401`.
 - Other short text fields: 512 characters
 - `features`: at most 40 items, 200 characters each
 - `inspectionTimes`: at most 20 items, 128 characters each
-- About 60 authenticated requests per minute per client IP
+- Authenticated requests are not rate limited, so an agent can batch quickly
 - Repeated failed authentication is rate limited and returns `429`
 
 POST and PATCH requests must use `Content-Type: application/json`. Unknown JSON fields are rejected.
@@ -167,7 +167,7 @@ Unknown IDs return `404` with `{"error":"rental not found"}`.
 
 Create a property, or update the existing property with the same listing URL.
 
-Send structured facts when you already have them. Also send `listingText` when you have the page text. If you send only `url`, the server will try to fetch the listing. Listing sites often block automated fetches, so prefer structured facts plus `listingText`.
+Send structured facts when you already have them. Also send `listingText` when you have the page text. If you send structured facts, the server stores them without GPT extraction. If you also send `listingText` or `imageUrl`, the server does not fetch the listing page. If you send only `url`, the server will try to fetch the listing. Listing sites often block automated fetches, so prefer structured facts plus `listingText`, `imageUrl`, and `inspectionTimes`.
 
 ```bash
 curl -sS "$BASE_URL/api/ingest/rentals" \
@@ -236,7 +236,7 @@ Update the same listing later by posting the same `url` again. Omitted fields do
 | `inspectionTimes` | string array | Optional listing open-for-inspection times as shown on the listing. This is not the household booked `inspectionDate`. |
 | `rank` | integer or null | Optional household preference rank. `1` is the top choice. Omit to leave the stored rank unchanged. Send `null` to clear the rank. |
 
-Structured values override facts extracted from `listingText` or a fetched page. If `imageUrl` is omitted, the server tries to read a photo and inspection times from the listing page when that page can be fetched.
+Structured values override facts extracted from `listingText` or a fetched page. Send `imageUrl` and `inspectionTimes` when you have them. If `listingText` is present, the server reads photo and inspection times from that text when they are not sent as fields. The server fetches the listing page only when `listingText` and `imageUrl` are both omitted.
 
 Omitted or empty `imageUrl` on update does not wipe a stored photo. Omitted or empty `inspectionTimes` on update does not wipe stored times. Send a new allowed `imageUrl` or a non-empty `inspectionTimes` array to replace the stored values.
 
@@ -340,7 +340,7 @@ Internal extraction or database failures return `500` with `{"error":"request fa
 1. `GET /api/ingest/rentals` and note listing URLs already stored.
 2. Open each new realestate.com.au or domain.com.au listing.
 3. Extract only facts that are actually stated, including a listing photo URL and inspection times when they are shown.
-4. `POST /api/ingest/rentals` with `url`, structured facts, `listingText`, `imageUrl`, and `inspectionTimes` when available.
+4. `POST /api/ingest/rentals` with `url`, structured facts, `listingText`, `imageUrl`, and `inspectionTimes` when available. That payload is stored without GPT extraction or a live page fetch.
 5. If a listing URL is already stored, post again to the same endpoint to update it.
 6. Leave unknown fields out of the JSON.
 7. After a property exists, set household preference with `rank` on create or update, or with `PATCH /api/ingest/rentals/{id}`. Rank 1 is the top choice. Ranking a property shuffles the others.

@@ -311,6 +311,80 @@ func TestIngestFailedAuthRateLimit(t *testing.T) {
 	}
 }
 
+func TestIngestAuthenticatedRequestsAreNotCapped(t *testing.T) {
+	srv := ingestServer(t)
+	for i := 0; i < 61; i++ {
+		req := ingestRequest(http.MethodGet, "/api/ingest/health", "")
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("request %d: expected 200, got %d %s", i+1, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestIngestStructuredFactsSkipListingFetch(t *testing.T) {
+	srv := ingestServer(t)
+	var fetches int
+	listings.FetchPage = func(raw string) listings.FetchResult {
+		fetches++
+		source, parsed, _ := listings.AllowedURL(raw)
+		url := raw
+		if parsed != nil {
+			url = parsed.String()
+		}
+		return listings.FetchResult{
+			URL:     url,
+			Source:  source,
+			Blocked: true,
+			Error:   "listing page could not be read automatically",
+		}
+	}
+	payload := `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"address":"930/20 Gadigal Ave, Zetland, NSW 2017",
+		"weeklyRent":1150,
+		"listingText":"930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week"
+	}`
+	req := ingestRequest(http.MethodPost, "/api/ingest/rentals", payload)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if fetches != 0 {
+		t.Fatalf("expected structured ingest to skip listing fetch, got %d fetches", fetches)
+	}
+}
+
+func TestIngestURLOnlyStillFetchesListing(t *testing.T) {
+	srv := ingestServer(t)
+	var fetches int
+	listings.FetchPage = func(raw string) listings.FetchResult {
+		fetches++
+		source, parsed, _ := listings.AllowedURL(raw)
+		url := raw
+		if parsed != nil {
+			url = parsed.String()
+		}
+		return listings.FetchResult{
+			URL:     url,
+			Source:  source,
+			Blocked: true,
+			Error:   "listing page could not be read automatically",
+		}
+	}
+	req := ingestRequest(http.MethodPost, "/api/ingest/rentals", `{"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962"}`)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("url-only create failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if fetches == 0 {
+		t.Fatal("expected URL-only ingest to fetch the listing")
+	}
+}
+
 func TestIngestRejectsBadPayloads(t *testing.T) {
 	srv := ingestServer(t)
 

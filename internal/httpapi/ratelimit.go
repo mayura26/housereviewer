@@ -15,10 +15,7 @@ type windowCounter struct {
 
 type rateLimiter struct {
 	mu         sync.Mutex
-	authOK     map[string]windowCounter
 	authFail   map[string]windowCounter
-	okLimit    int
-	okWindow   time.Duration
 	failLimit  int
 	failWindow time.Duration
 	now        func() time.Time
@@ -26,18 +23,11 @@ type rateLimiter struct {
 
 func newRateLimiter() *rateLimiter {
 	return &rateLimiter{
-		authOK:     map[string]windowCounter{},
 		authFail:   map[string]windowCounter{},
-		okLimit:    60,
-		okWindow:   time.Minute,
 		failLimit:  10,
 		failWindow: 15 * time.Minute,
 		now:        time.Now,
 	}
-}
-
-func (l *rateLimiter) allowAuthenticated(ip string) bool {
-	return l.allow(l.authOK, ip, l.okLimit, l.okWindow)
 }
 
 func (l *rateLimiter) blockedFailedAuth(ip string) bool {
@@ -67,23 +57,6 @@ func (l *rateLimiter) resetFailedAuth(ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.authFail, ip)
-}
-
-func (l *rateLimiter) allow(store map[string]windowCounter, ip string, limit int, window time.Duration) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	now := l.now()
-	entry := store[ip]
-	if now.After(entry.reset) {
-		entry = windowCounter{reset: now.Add(window)}
-	}
-	if entry.count >= limit {
-		store[ip] = entry
-		return false
-	}
-	entry.count++
-	store[ip] = entry
-	return true
 }
 
 func clientIP(r *http.Request) string {
