@@ -18,6 +18,22 @@ func TestStudyRule(t *testing.T) {
 	if !found {
 		t.Fatal("missing bedrooms_study item")
 	}
+	want := map[string]string{
+		"washer":          "Washing machine",
+		"dryer":           "Dryer",
+		"dishwasher":      "Dishwasher",
+		"pool":            "Pool",
+		"parcel_location": "Suitable location for parcels",
+	}
+	got := map[string]string{}
+	for _, item := range Items() {
+		got[item.Key] = item.Label
+	}
+	for key, label := range want {
+		if got[key] != label {
+			t.Fatalf("missing amenity %s", key)
+		}
+	}
 	max := 0.0
 	for _, v := range CategoryMax() {
 		max += v

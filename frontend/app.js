@@ -14,6 +14,7 @@ const api = {
   login: (password) => api.req("/api/login", { method: "POST", body: JSON.stringify({ password }) }),
   logout: () => api.req("/api/logout", { method: "POST", body: "{}" }),
   rentals: () => api.req("/api/rentals"),
+  matrix: () => api.req("/api/rentals/matrix"),
   rental: (id) => api.req(`/api/rentals/${id}`),
   create: (url, pastedText) => api.req("/api/rentals", { method: "POST", body: JSON.stringify({ url, pastedText }) }),
   paste: (id, pastedText) => api.req(`/api/rentals/${id}/paste`, { method: "POST", body: JSON.stringify({ pastedText }) }),
@@ -22,6 +23,7 @@ const api = {
   patchMetrics: (id, metrics) => api.req(`/api/rentals/${id}/metrics`, { method: "PATCH", body: JSON.stringify({ metrics }) }),
   processOne: (id) => api.req(`/api/rentals/${id}/process`, { method: "POST", body: "{}" }),
   processAll: () => api.req("/api/rentals/process", { method: "POST", body: "{}" }),
+  refreshOne: (id) => api.req(`/api/rentals/${id}/refresh`, { method: "POST", body: "{}" }),
   chatState: () => api.req("/api/chat"),
 };
 
@@ -125,8 +127,8 @@ function rentalTitle(rental) {
   return rental?.address || rental?.listingTitle || "Untitled listing";
 }
 
-function processStatusLabel(item) {
-  if (item.status === "running") return "Scoring";
+function processStatusLabel(item, kind) {
+  if (item.status === "running") return kind === "refresh" ? "Filling" : "Scoring";
   if (item.status === "done") return item.score == null ? "Done" : `Done · ${Math.round(item.score)}`;
   if (item.status === "failed") return "Failed";
   return "Waiting";
@@ -159,6 +161,77 @@ function rentalMatchesSearch(rental, query) {
   return new RegExp(pattern, "i").test(rentalSearchText(rental));
 }
 
+const SCAN_MARKS = [
+  { key: "within_budget", label: "Budget" },
+  { key: "available_timeframe", label: "Timeframe" },
+  { key: "unfurnished", label: "Unfurnished" },
+  { key: "bedrooms_study", label: "3 bed / 2+study" },
+  { key: "two_bathrooms", label: "2 bath" },
+  { key: "bathtub", label: "Bathtub" },
+  { key: "air_conditioning", label: "AC" },
+  { key: "secure_parking", label: "Parking" },
+  { key: "master_king", label: "King bed" },
+  { key: "internal_laundry", label: "Laundry" },
+  { key: "outdoor_space", label: "Outdoor" },
+  { key: "pool", label: "Pool" },
+  { key: "washer", label: "Washer" },
+  { key: "dryer", label: "Dryer" },
+  { key: "dishwasher", label: "Dishwasher" },
+];
+
+function metricValue(row, key) {
+  const metric = (row?.metrics || []).find((item) => item.key === key);
+  return String(metric?.value || "").trim();
+}
+
+function checklistItem(row, key) {
+  return (row?.checklist || []).find((item) => item.key === key) || null;
+}
+
+function layoutLabel(rental) {
+  const beds = rental?.bedrooms == null ? "?" : String(rental.bedrooms).replace(/\.0$/, "");
+  const study = rental?.hasStudy === true ? " + study" : rental?.hasStudy === false ? "" : "";
+  const baths = rental?.bathrooms == null ? "?" : String(rental.bathrooms).replace(/\.0$/, "");
+  const bathWord = Number(rental?.bathrooms) === 1 ? "bath" : "bath";
+  return `${beds}${study}, ${baths} ${bathWord}`;
+}
+
+function areaLabel(row) {
+  if (row?.rental?.floorArea != null) return `${row.rental.floorArea} m²`;
+  const metric = metricValue(row, "floor_area");
+  return metric ? `${metric} m²` : "Unknown";
+}
+
+function outdoorLabel(row) {
+  const metric = metricValue(row, "outdoor_dims");
+  if (metric) return metric;
+  const item = checklistItem(row, "outdoor_space");
+  if (item?.note) return item.note;
+  if (item?.status === "PASS") return "Yes";
+  if (item?.status === "FAIL") return "No";
+  return "Unknown";
+}
+
+function statusMark(status, label) {
+  const value = status === "PASS" || status === "FAIL" ? status : "UNKNOWN";
+  const glyph = value === "PASS" ? "✓" : value === "FAIL" ? "✕" : "?";
+  const title = `${label || "Checklist"}: ${value === "PASS" ? "Pass" : value === "FAIL" ? "Fail" : "Unknown"}`;
+  return `<span class="mark ${value.toLowerCase()}" title="${escapeHTML(title)}">${glyph}</span>`;
+}
+
+function groupedChecklist(items) {
+  const sections = [];
+  const index = {};
+  for (const item of items || []) {
+    if (index[item.section] == null) {
+      index[item.section] = sections.length;
+      sections.push({ name: item.section, items: [] });
+    }
+    sections[index[item.section]].items.push(item);
+  }
+  return sections;
+}
+
 class HrApp extends HTMLElement {
   constructor() {
     super();
@@ -177,6 +250,10 @@ class HrApp extends HTMLElement {
       searchDraft: "",
       searchQuery: "",
       processRun: null,
+      boardLayout: "cards",
+      matrixMode: "scan",
+      matrixRows: [],
+      matrixError: "",
     };
     this.searchTimer = null;
     this.searchCaret = null;
@@ -245,10 +322,26 @@ class HrApp extends HTMLElement {
     }
     const chat = await api.chatState();
     this.state.chatMessages = chat.messages || [];
+    if (this.state.boardLayout === "matrix") await this.loadMatrix();
+  }
+
+  async loadMatrix() {
+    try {
+      this.state.matrixRows = await api.matrix();
+      this.state.matrixError = "";
+    } catch (err) {
+      this.state.matrixError = err.message;
+    }
   }
 
   setView(view) {
     this.state.view = view;
+    this.render();
+  }
+
+  async setBoardLayout(layout) {
+    this.state.boardLayout = layout;
+    if (layout === "matrix") await this.loadMatrix();
     this.render();
   }
 
@@ -317,7 +410,8 @@ class HrApp extends HTMLElement {
       return;
     }
 
-    this.innerHTML = `<div class="shell">
+    const matrixBoard = this.state.view === "board" && this.state.boardLayout === "matrix";
+    this.innerHTML = `<div class="shell${matrixBoard ? " matrix-board" : ""}">
       <header class="topbar">
         <div class="brand">House Reviewer<span>Rental inspection dossier</span></div>
         <div class="desktop-nav row">
@@ -372,20 +466,111 @@ class HrApp extends HTMLElement {
     </article>`).join("") || `<div class="panel" style="padding:18px">${empty}</div>`;
 
     const selected = this.state.detail ? this.dossierInner(this.state.detail) : `<div class="panel" style="padding:18px">Select an apartment to read the flags, checklist, and score.</div>`;
+    const matrix = this.state.boardLayout === "matrix";
+    const busy = this.state.processRun?.running ? "disabled" : "";
     return `<div class="board-toolbar">
         <div class="row" style="justify-content:space-between">
           <h2>Viewing board</h2>
-          <button class="btn" id="process-all" ${this.state.processRun?.running ? "disabled" : ""}>Process all</button>
+          <div class="row">
+            <button class="btn secondary" id="refresh-listings" ${busy}>Fill amenities</button>
+            <button class="btn" id="process-all" ${busy}>Process all</button>
+          </div>
+        </div>
+        <div class="board-view-toggle" role="group" aria-label="Board layout">
+          <button type="button" class="status-btn ${matrix ? "" : "active"}" data-board-layout="cards">Cards</button>
+          <button type="button" class="status-btn ${matrix ? "active" : ""}" data-board-layout="matrix">Matrix</button>
+          ${matrix ? `<button type="button" class="status-btn ${this.state.matrixMode === "scan" ? "active" : ""}" data-matrix-mode="scan">Scan</button>
+          <button type="button" class="status-btn ${this.state.matrixMode === "full" ? "active" : ""}" data-matrix-mode="full">All checklist</button>` : ""}
         </div>
         <label class="board-search">
           <span>Search properties</span>
           <input id="board-search" type="search" autocomplete="off" placeholder="Address, suburb, notes. Use * as a wildcard" value="${escapeHTML(this.state.searchDraft)}" />
         </label>
       </div>
-      <div class="grid board">
+      ${matrix ? this.matrixHTML() : `<div class="grid board">
         <div class="grid">${cards}</div>
         <div class="desktop-only">${window.innerWidth >= 900 ? selected : ""}</div>
-      </div>`;
+      </div>`}`;
+  }
+
+  matrixHTML() {
+    if (this.state.matrixError) return `<div class="panel" style="padding:18px">${escapeHTML(this.state.matrixError)}</div>`;
+    const visible = (this.state.matrixRows || []).filter((row) => rentalMatchesSearch(row.rental, this.state.searchQuery));
+    if (!this.state.rentals.length) return `<div class="panel" style="padding:18px">No apartments yet. Add a listing URL to start the dossier.</div>`;
+    if (!visible.length) return `<div class="panel" style="padding:18px">No apartments match this search.</div>`;
+    return this.state.matrixMode === "full" ? this.fullMatrixHTML(visible) : this.scanMatrixHTML(visible);
+  }
+
+  scanMatrixHTML(rows) {
+    const body = rows.map((row) => {
+      const rental = row.rental;
+      const marks = SCAN_MARKS.map((col) => `<td class="mark-cell">${statusMark(checklistItem(row, col.key)?.status, col.label)}</td>`).join("");
+      return `<tr data-open="${escapeHTML(rental.id)}" tabindex="0">
+        <td class="sticky rank-col">${rental.rank == null ? "—" : rental.rank}</td>
+        <td class="sticky property-col">
+          <strong>${escapeHTML(rentalTitle(rental))}</strong>
+          <div class="meta">${escapeHTML(rental.suburb || rental.source || "")}</div>
+        </td>
+        <td>${rental.weeklyRent == null ? "Unknown" : `$${Number(rental.weeklyRent).toLocaleString("en-AU")}`}</td>
+        <td>${escapeHTML(layoutLabel(rental))}</td>
+        <td>${escapeHTML(areaLabel(row))}</td>
+        <td>${escapeHTML(outdoorLabel(row))}</td>
+        ${marks}
+        <td>${rental.score == null ? "—" : Math.round(rental.score)}</td>
+      </tr>`;
+    }).join("");
+    return `<div class="matrix-wrap panel">
+      <table class="matrix-table">
+        <thead>
+          <tr>
+            <th class="sticky rank-col">Rank</th>
+            <th class="sticky property-col">Property</th>
+            <th>Rent/wk</th>
+            <th>Layout</th>
+            <th>Internal area</th>
+            <th>Outdoor space</th>
+            ${SCAN_MARKS.map((col) => `<th>${escapeHTML(col.label)}</th>`).join("")}
+            <th>Score</th>
+          </tr>
+        </thead>
+        <tbody>${body}</tbody>
+      </table>
+    </div>`;
+  }
+
+  fullMatrixHTML(rows) {
+    const template = rows[0]?.checklist || [];
+    const sections = groupedChecklist(template);
+    const sectionHeads = sections.map((section) => `<th colspan="${section.items.length}">${escapeHTML(section.name)}</th>`).join("");
+    const itemHeads = sections.flatMap((section) => section.items.map((item) => `<th>${escapeHTML(item.label)}</th>`)).join("");
+    const body = rows.map((row) => {
+      const rental = row.rental;
+      const marks = sections.flatMap((section) => section.items.map((item) => {
+        const current = checklistItem(row, item.key);
+        return `<td class="mark-cell">${statusMark(current?.status, item.label)}</td>`;
+      })).join("");
+      return `<tr data-open="${escapeHTML(rental.id)}" tabindex="0">
+        <td class="sticky rank-col">${rental.rank == null ? "—" : rental.rank}</td>
+        <td class="sticky property-col">
+          <strong>${escapeHTML(rentalTitle(rental))}</strong>
+          <div class="meta">${escapeHTML(rental.suburb || rental.source || "")}</div>
+        </td>
+        ${marks}
+      </tr>`;
+    }).join("");
+    return `<div class="matrix-wrap panel">
+      <table class="matrix-table full">
+        <thead>
+          <tr>
+            <th class="sticky rank-col" rowspan="2">Rank</th>
+            <th class="sticky property-col" rowspan="2">Property</th>
+            ${sectionHeads}
+          </tr>
+          <tr>${itemHeads}</tr>
+        </thead>
+        <tbody>${body}</tbody>
+      </table>
+    </div>`;
   }
 
   addHTML() {
@@ -553,13 +738,13 @@ class HrApp extends HTMLElement {
             <strong>${escapeHTML(item.label)}</strong>
             ${item.error ? `<div class="meta">${escapeHTML(item.error)}</div>` : ""}
           </div>
-          <span class="process-status">${escapeHTML(processStatusLabel(item))}</span>
+          <span class="process-status">${escapeHTML(processStatusLabel(item, run.kind))}</span>
         </li>`).join("")}</ol>`
       : `<p>No apartments to process.</p>`;
     return `<div class="process-overlay" id="process-overlay">
       <section class="process-dialog panel" id="process-dialog" role="dialog" aria-modal="true" aria-labelledby="process-dialog-title" tabindex="-1">
-        <div class="kicker">Scoring desk</div>
-        <h2 id="process-dialog-title">Process all</h2>
+        <div class="kicker">${run.kind === "refresh" ? "Amenity desk" : "Scoring desk"}</div>
+        <h2 id="process-dialog-title">${run.kind === "refresh" ? "Fill amenities" : "Process all"}</h2>
         <p class="process-dialog-status">${escapeHTML(run.summary || "")}</p>
         ${list}
         <div class="row">
@@ -587,6 +772,14 @@ class HrApp extends HTMLElement {
   }
 
   async startProcessAll() {
+    await this.startBatch("process");
+  }
+
+  async startRefreshAll() {
+    await this.startBatch("refresh");
+  }
+
+  async startBatch(kind) {
     if (this.state.processRun?.running) return;
     const items = (this.state.rentals || []).map((rental) => ({
       id: rental.id,
@@ -595,12 +788,16 @@ class HrApp extends HTMLElement {
       score: rental.score ?? null,
       error: "",
     }));
+    const refresh = kind === "refresh";
     this.state.processRun = {
       open: true,
+      kind,
       running: items.length > 0,
       currentIndex: 0,
       items,
-      summary: items.length ? `Queued ${items.length} apartment${items.length === 1 ? "" : "s"}` : "No apartments to process.",
+      summary: items.length
+        ? `Queued ${items.length} apartment${items.length === 1 ? "" : "s"}`
+        : refresh ? "No apartments to fill." : "No apartments to process.",
     };
     this.render();
     if (!items.length) return;
@@ -609,10 +806,10 @@ class HrApp extends HTMLElement {
       const item = items[i];
       item.status = "running";
       this.state.processRun.currentIndex = i;
-      this.state.processRun.summary = `Scoring ${i + 1} of ${items.length}: ${item.label}`;
+      this.state.processRun.summary = `${refresh ? "Filling amenities" : "Scoring"} ${i + 1} of ${items.length}: ${item.label}`;
       this.render();
       try {
-        const detail = await api.processOne(item.id);
+        const detail = refresh ? await api.refreshOne(item.id) : await api.processOne(item.id);
         item.status = "done";
         item.score = detail?.rental?.score ?? null;
         item.error = "";
@@ -627,7 +824,7 @@ class HrApp extends HTMLElement {
     const done = items.filter((item) => item.status === "done").length;
     this.state.processRun.running = false;
     this.state.processRun.summary = failed
-      ? `Finished ${done} scored, ${failed} failed.`
+      ? `Finished ${done} ${refresh ? "filled" : "scored"}, ${failed} failed.`
       : `Finished ${done} apartment${done === 1 ? "" : "s"}.`;
     try {
       await this.refresh();
@@ -672,6 +869,21 @@ class HrApp extends HTMLElement {
     });
     this.querySelectorAll("img.listing-photo").forEach((img) => img.addEventListener("error", () => img.remove()));
     this.querySelector("#process-all")?.addEventListener("click", () => this.startProcessAll());
+    this.querySelector("#refresh-listings")?.addEventListener("click", () => this.startRefreshAll());
+    this.querySelectorAll("[data-board-layout]").forEach((btn) => btn.addEventListener("click", () => this.setBoardLayout(btn.dataset.boardLayout)));
+    this.querySelectorAll("[data-matrix-mode]").forEach((btn) => btn.addEventListener("click", () => {
+      this.state.matrixMode = btn.dataset.matrixMode;
+      this.render();
+    }));
+    this.querySelectorAll(".matrix-table [data-open]").forEach((row) => {
+      row.addEventListener("click", () => this.openRental(row.dataset.open));
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          this.openRental(row.dataset.open);
+        }
+      });
+    });
     this.querySelector("#process-dialog-close")?.addEventListener("click", () => this.closeProcessDialog());
     this.querySelector("#process-overlay")?.addEventListener("click", (e) => {
       if (e.target.id === "process-overlay") this.closeProcessDialog();

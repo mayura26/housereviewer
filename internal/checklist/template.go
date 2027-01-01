@@ -43,6 +43,9 @@ func Items() []ItemDef {
 		{Section: "Space and layout", Key: "living_furniture", Label: "Living room fits existing furniture", InspectionOnly: true},
 		{Section: "Space and layout", Key: "kitchen_storage", Label: "Adequate kitchen bench and cupboard space", InspectionOnly: true},
 		{Section: "Space and layout", Key: "internal_laundry", Label: "Internal laundry"},
+		{Section: "Space and layout", Key: "washer", Label: "Washing machine"},
+		{Section: "Space and layout", Key: "dryer", Label: "Dryer"},
+		{Section: "Space and layout", Key: "dishwasher", Label: "Dishwasher"},
 		{Section: "Space and layout", Key: "additional_storage", Label: "Additional storage", InspectionOnly: true},
 
 		{Section: "Light and outdoor space", Key: "natural_light", Label: "Good natural light", InspectionOnly: true},
@@ -69,7 +72,9 @@ func Items() []ItemDef {
 		{Section: "Location and convenience", Key: "neighbourhood", Label: "Safe and pleasant neighbourhood", InspectionOnly: true},
 
 		{Section: "Building and practicalities", Key: "nbn", Label: "Reliable NBN connectivity"},
+		{Section: "Building and practicalities", Key: "pool", Label: "Pool"},
 		{Section: "Building and practicalities", Key: "secure_access", Label: "Secure building access"},
+		{Section: "Building and practicalities", Key: "parcel_location", Label: "Suitable location for parcels", InspectionOnly: true},
 		{Section: "Building and practicalities", Key: "lift_moving", Label: "Adequate lift and moving access", InspectionOnly: true},
 		{Section: "Building and practicalities", Key: "parking_access", Label: "Accessible parking space", InspectionOnly: true},
 		{Section: "Building and practicalities", Key: "no_construction", Label: "No obvious nearby construction", InspectionOnly: true},
@@ -125,7 +130,7 @@ func CategoryKeys() map[string][]string {
 	return map[string][]string{
 		"space": {
 			"bedrooms_study", "master_king", "usable_study", "wardrobe", "living_furniture",
-			"kitchen_storage", "internal_laundry", "additional_storage",
+			"kitchen_storage", "internal_laundry", "washer", "dryer", "dishwasher", "additional_storage",
 		},
 		"location": {
 			"cycle_alexandria", "commute_unsw", "transport_cbd", "supermarket", "amenities", "neighbourhood",
@@ -141,7 +146,7 @@ func CategoryKeys() map[string][]string {
 			"power_outlets", "ac_coverage", "bathtub", "air_conditioning",
 		},
 		"building": {
-			"secure_parking", "nbn", "secure_access", "lift_moving", "parking_access", "no_construction", "strata",
+			"secure_parking", "nbn", "pool", "secure_access", "parcel_location", "lift_moving", "parking_access", "no_construction", "strata",
 		},
 	}
 }

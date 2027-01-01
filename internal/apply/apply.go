@@ -126,6 +126,14 @@ func listingStatus(key string, rental models.Rental, facts models.ListingFacts) 
 		return boolFact(facts.HasSecureParking, "Listing mentions secure parking.", "Listing states there is no secure parking.")
 	case "internal_laundry":
 		return boolFact(facts.HasInternalLaundry, "Listing mentions laundry.", "")
+	case "washer":
+		return boolFact(facts.HasWasher, "Listing mentions a washing machine.", "Listing states there is no washing machine.")
+	case "dryer":
+		return boolFact(facts.HasDryer, "Listing mentions a dryer.", "Listing states there is no dryer.")
+	case "dishwasher":
+		return boolFact(facts.HasDishwasher, "Listing mentions a dishwasher.", "Listing states there is no dishwasher.")
+	case "pool":
+		return boolFact(facts.HasPool, "Listing mentions a pool.", "Listing states there is no pool.")
 	case "outdoor_space":
 		return boolFact(facts.HasBalcony, "Listing mentions a balcony, courtyard or garden.", "")
 	case "nbn":
@@ -146,6 +154,10 @@ func listingStatus(key string, rental models.Rental, facts models.ListingFacts) 
 	return models.StatusUnknown, ""
 }
 
+func AmenityStatus(key string, facts models.ListingFacts) (models.Status, string) {
+	return listingStatus(key, models.Rental{}, facts)
+}
+
 func boolFact(v *bool, passNote, failNote string) (models.Status, string) {
 	if v == nil {
 		return models.StatusUnknown, ""
@@ -160,9 +172,20 @@ func boolFact(v *bool, passNote, failNote string) (models.Status, string) {
 }
 
 func PrefillMetrics(metrics []models.Metric, rental models.Rental) []models.Metric {
+	return prefillMetrics(metrics, rental, false)
+}
+
+func PrefillEmptyMetrics(metrics []models.Metric, rental models.Rental) []models.Metric {
+	return prefillMetrics(metrics, rental, true)
+}
+
+func prefillMetrics(metrics []models.Metric, rental models.Rental, onlyEmpty bool) []models.Metric {
 	out := make([]models.Metric, len(metrics))
 	copy(out, metrics)
 	for i := range out {
+		if onlyEmpty && strings.TrimSpace(out[i].Value) != "" {
+			continue
+		}
 		switch out[i].Key {
 		case "weekly_rent":
 			if rental.WeeklyRent != nil {

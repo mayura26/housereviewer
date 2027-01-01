@@ -44,6 +44,10 @@ func main() {
 	if err := st.RefreshMetricDefs(); err != nil {
 		log.Fatal(err)
 	}
+	if err := st.RefreshChecklistDefs(); err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("checklist definitions ready")
 
 	static, err := fs.Sub(embedded, "frontend")
 	if err != nil {

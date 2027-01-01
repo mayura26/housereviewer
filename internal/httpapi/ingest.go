@@ -47,6 +47,10 @@ type ingestUpsertRequest struct {
 	HasSecureParking   *bool           `json:"hasSecureParking"`
 	HasInternalLaundry *bool           `json:"hasInternalLaundry"`
 	HasBalcony         *bool           `json:"hasBalcony"`
+	HasPool            *bool           `json:"hasPool"`
+	HasWasher          *bool           `json:"hasWasher"`
+	HasDryer           *bool           `json:"hasDryer"`
+	HasDishwasher      *bool           `json:"hasDishwasher"`
 	NBN                string          `json:"nbn"`
 	ListingTitle       string          `json:"listingTitle"`
 	ListingDescription string          `json:"listingDescription"`
@@ -370,6 +374,10 @@ func (body ingestUpsertRequest) listingFacts() models.ListingFacts {
 		HasSecureParking:   body.HasSecureParking,
 		HasInternalLaundry: body.HasInternalLaundry,
 		HasBalcony:         body.HasBalcony,
+		HasPool:            body.HasPool,
+		HasWasher:          body.HasWasher,
+		HasDryer:           body.HasDryer,
+		HasDishwasher:      body.HasDishwasher,
 		NBN:                strings.TrimSpace(body.NBN),
 		ListingTitle:       strings.TrimSpace(body.ListingTitle),
 		ListingDescription: strings.TrimSpace(body.ListingDescription),
@@ -395,7 +403,8 @@ func listingFactsHaveValues(f models.ListingFacts) bool {
 	return f.Address != "" || f.Suburb != "" || f.WeeklyRent != nil || f.Bedrooms != nil || f.Bathrooms != nil ||
 		f.Parking != nil || f.HasStudy != nil || f.Furnished != nil || f.Availability != "" || f.LeaseDuration != "" ||
 		f.FloorArea != nil || f.HasBathtub != nil || f.HasAirConditioning != nil || f.HasSecureParking != nil ||
-		f.HasInternalLaundry != nil || f.HasBalcony != nil || f.NBN != "" || f.ListingTitle != "" ||
+		f.HasInternalLaundry != nil || f.HasBalcony != nil || f.HasPool != nil || f.HasWasher != nil ||
+		f.HasDryer != nil || f.HasDishwasher != nil || f.NBN != "" || f.ListingTitle != "" ||
 		f.ListingDescription != "" || len(f.Features) > 0 || f.ImageURL != "" || len(f.InspectionTimes) > 0
 }
 

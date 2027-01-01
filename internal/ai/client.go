@@ -69,6 +69,10 @@ func (c *Client) ExtractListing(ctx context.Context, source, url, text string) (
 			"hasSecureParking":   map[string]any{"type": []string{"boolean", "null"}},
 			"hasInternalLaundry": map[string]any{"type": []string{"boolean", "null"}},
 			"hasBalcony":         map[string]any{"type": []string{"boolean", "null"}},
+			"hasPool":            map[string]any{"type": []string{"boolean", "null"}},
+			"hasWasher":          map[string]any{"type": []string{"boolean", "null"}},
+			"hasDryer":           map[string]any{"type": []string{"boolean", "null"}},
+			"hasDishwasher":      map[string]any{"type": []string{"boolean", "null"}},
 			"nbn":                map[string]any{"type": []string{"string", "null"}},
 			"listingTitle":       map[string]any{"type": []string{"string", "null"}},
 			"listingDescription": map[string]any{"type": []string{"string", "null"}},
@@ -79,14 +83,16 @@ func (c *Client) ExtractListing(ctx context.Context, source, url, text string) (
 		"required": []string{
 			"address", "suburb", "weeklyRent", "bedrooms", "bathrooms", "parking", "hasStudy", "furnished",
 			"availability", "leaseDuration", "floorArea", "hasBathtub", "hasAirConditioning", "hasSecureParking",
-			"hasInternalLaundry", "hasBalcony", "nbn", "listingTitle", "listingDescription", "features",
+			"hasInternalLaundry", "hasBalcony", "hasPool", "hasWasher", "hasDryer", "hasDishwasher",
+			"nbn", "listingTitle", "listingDescription", "features",
 			"imageUrl", "inspectionTimes",
 		},
 	}
 	prompt := fmt.Sprintf(`Extract rental listing facts from this %s page.
 URL: %s
 Only fill a field when the listing actually states it. If a fact is not stated, return null.
-Do not infer a bathtub, study, furnishing, or secure parking unless the text supports it.
+Do not infer a bathtub, study, furnishing, secure parking, pool, washing machine, dryer, or dishwasher unless the text supports it.
+A hair dryer is not a clothes dryer. Laundry alone does not mean a washer or dryer is included.
 A study must be an actual study or study area, not a guess from spare room language unless the listing uses study wording.
 If a listing photo URL is present, copy it into imageUrl. If inspection or open-for-inspection times are listed, copy each time into inspectionTimes. If the page says there are no upcoming inspections, return an empty inspectionTimes array.
 

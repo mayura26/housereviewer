@@ -60,6 +60,9 @@ func testServer(t *testing.T) *Server {
 	if err := st.RefreshMetricDefs(); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.RefreshChecklistDefs(); err != nil {
+		t.Fatal(err)
+	}
 	return &Server{
 		Store:       st,
 		Auth:        auth.New("pw", "secret"),
@@ -1104,5 +1107,229 @@ func assertRank(t *testing.T, got *int, want int) {
 	t.Helper()
 	if got == nil || *got != want {
 		t.Fatalf("expected rank %d, got %#v", want, got)
+	}
+}
+
+func TestMatrixRequiresSessionAndReturnsChecklist(t *testing.T) {
+	srv := testServer(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/rentals/matrix", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", rec.Code)
+	}
+
+	cookie := loginCookie(t, srv)
+	createBody := map[string]string{
+		"url":        "https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"pastedText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\n2 bedrooms\n2 bathrooms\nDishwasher",
+	}
+	raw, _ := json.Marshal(createBody)
+	createReq := httptest.NewRequest(http.MethodPost, "/api/rentals", bytes.NewReader(raw))
+	createReq.Header.Set("Content-Type", "application/json")
+	createReq.AddCookie(cookie)
+	createRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
+	}
+
+	matrixReq := httptest.NewRequest(http.MethodGet, "/api/rentals/matrix", nil)
+	matrixReq.AddCookie(cookie)
+	matrixRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(matrixRec, matrixReq)
+	if matrixRec.Code != http.StatusOK {
+		t.Fatalf("matrix failed: %d %s", matrixRec.Code, matrixRec.Body.String())
+	}
+	var rows []struct {
+		Checklist []struct {
+			Key    string `json:"key"`
+			Status string `json:"status"`
+		} `json:"checklist"`
+	}
+	if err := json.Unmarshal(matrixRec.Body.Bytes(), &rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("expected 1 matrix row, got %d", len(rows))
+	}
+	found := false
+	for _, item := range rows[0].Checklist {
+		if item.Key == "dishwasher" {
+			found = true
+			if item.Status != "PASS" {
+				t.Fatalf("expected dishwasher PASS, got %s", item.Status)
+			}
+		}
+		if item.Key == "pool" && item.Status == "" {
+			t.Fatal("expected pool checklist status")
+		}
+	}
+	if !found {
+		t.Fatal("matrix checklist missing dishwasher")
+	}
+}
+
+func TestRefreshChecklistBackfillAndListingRefresh(t *testing.T) {
+	srv := testServer(t)
+	cookie := loginCookie(t, srv)
+	createBody := map[string]string{
+		"url":        "https://www.realestate.com.au/property-apartment-nsw-zetland-111",
+		"pastedText": "12/1 Example St, Zetland, NSW 2017\n$980 per week\n2 bedrooms\n2 bathrooms",
+	}
+	raw, _ := json.Marshal(createBody)
+	createReq := httptest.NewRequest(http.MethodPost, "/api/rentals", bytes.NewReader(raw))
+	createReq.Header.Set("Content-Type", "application/json")
+	createReq.AddCookie(cookie)
+	createRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(createRec, createReq)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", createRec.Code, createRec.Body.String())
+	}
+	var created struct {
+		Rental struct {
+			ID string `json:"id"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := srv.Store.DB.Exec(`DELETE FROM checklist_items WHERE rental_id = ? AND item_key = 'washer'`, created.Rental.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Store.RefreshChecklistDefs(); err != nil {
+		t.Fatal(err)
+	}
+	items, err := srv.Store.Checklist(created.Rental.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundWasher := false
+	for _, item := range items {
+		if item.Key == "washer" {
+			foundWasher = true
+		}
+	}
+	if !foundWasher {
+		t.Fatal("expected washer checklist row after backfill")
+	}
+
+	patch := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID, bytes.NewBufferString(`{"notes":"Keep me","rank":1}`))
+	patch.Header.Set("Content-Type", "application/json")
+	patch.AddCookie(cookie)
+	patchRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(patchRec, patch)
+	if patchRec.Code != http.StatusOK {
+		t.Fatalf("patch failed: %d %s", patchRec.Code, patchRec.Body.String())
+	}
+	check := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID+"/checklist", bytes.NewBufferString(`{"items":[{"key":"master_king","status":"PASS","source":"inspection"}]}`))
+	check.Header.Set("Content-Type", "application/json")
+	check.AddCookie(cookie)
+	checkRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(checkRec, check)
+	if checkRec.Code != http.StatusOK {
+		t.Fatalf("checklist patch failed: %d %s", checkRec.Code, checkRec.Body.String())
+	}
+	metric := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID+"/metrics", bytes.NewBufferString(`{"metrics":[{"key":"outdoor_dims","value":"Large"}]}`))
+	metric.Header.Set("Content-Type", "application/json")
+	metric.AddCookie(cookie)
+	metricRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(metricRec, metric)
+	if metricRec.Code != http.StatusOK {
+		t.Fatalf("metrics patch failed: %d %s", metricRec.Code, metricRec.Body.String())
+	}
+
+	if _, err := srv.Store.DB.Exec(`UPDATE rentals SET raw_extract = raw_extract || ? WHERE id = ?`, "\nWashing machine, clothes dryer, dishwasher and swimming pool.", created.Rental.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	refreshReq := httptest.NewRequest(http.MethodPost, "/api/rentals/"+created.Rental.ID+"/refresh", bytes.NewBufferString(`{}`))
+	refreshReq.Header.Set("Content-Type", "application/json")
+	refreshReq.AddCookie(cookie)
+	refreshRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(refreshRec, refreshReq)
+	if refreshRec.Code != http.StatusOK {
+		t.Fatalf("refresh failed: %d %s", refreshRec.Code, refreshRec.Body.String())
+	}
+	var detail struct {
+		Rental struct {
+			Notes string `json:"notes"`
+			Rank  *int   `json:"rank"`
+		} `json:"rental"`
+		Checklist []struct {
+			Key    string `json:"key"`
+			Status string `json:"status"`
+			Source string `json:"source"`
+		} `json:"checklist"`
+		Metrics []struct {
+			Key   string `json:"key"`
+			Value string `json:"value"`
+		} `json:"metrics"`
+	}
+	if err := json.Unmarshal(refreshRec.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail.Rental.Notes != "Keep me" {
+		t.Fatalf("notes = %q", detail.Rental.Notes)
+	}
+	assertRank(t, detail.Rental.Rank, 1)
+	got := map[string]struct{ Status, Source string }{}
+	for _, item := range detail.Checklist {
+		got[item.Key] = struct{ Status, Source string }{item.Status, item.Source}
+	}
+	for _, key := range []string{"washer", "dryer", "dishwasher", "pool"} {
+		if got[key].Status != "PASS" {
+			t.Fatalf("%s status = %s", key, got[key].Status)
+		}
+	}
+	if got["master_king"].Status != "PASS" || got["master_king"].Source != "inspection" {
+		t.Fatalf("inspection answer was not preserved: %#v", got["master_king"])
+	}
+	if got["parcel_location"].Status != "UNKNOWN" {
+		t.Fatalf("parcel location should stay unknown until inspection, got %s", got["parcel_location"].Status)
+	}
+	outdoor := ""
+	for _, metric := range detail.Metrics {
+		if metric.Key == "outdoor_dims" {
+			outdoor = metric.Value
+		}
+	}
+	if outdoor != "Large" {
+		t.Fatalf("outdoor metric = %q", outdoor)
+	}
+}
+
+func TestIngestAmenityFacts(t *testing.T) {
+	srv := ingestServer(t)
+	req := ingestRequest(http.MethodPost, "/api/ingest/rentals", `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-222",
+		"hasWasher":true,
+		"hasDryer":false,
+		"hasDishwasher":true,
+		"hasPool":true
+	}`)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("ingest failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		Detail struct {
+			Checklist []struct {
+				Key    string `json:"key"`
+				Status string `json:"status"`
+			} `json:"checklist"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, item := range created.Detail.Checklist {
+		got[item.Key] = item.Status
+	}
+	if got["washer"] != "PASS" || got["dryer"] != "FAIL" || got["dishwasher"] != "PASS" || got["pool"] != "PASS" {
+		t.Fatalf("amenity checklist = %#v", got)
 	}
 }

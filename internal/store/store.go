@@ -279,6 +279,75 @@ func (s *Store) RefreshMetricDefs() error {
 	return nil
 }
 
+func (s *Store) RefreshChecklistDefs() error {
+	rentals, err := s.ListRentals()
+	if err != nil {
+		return err
+	}
+	for _, rental := range rentals {
+		added, err := s.refreshChecklistForRental(rental.ID)
+		if err != nil {
+			return err
+		}
+		if added {
+			if err := s.RecomputeFlags(rental.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Store) EnsureChecklist(rentalID string) error {
+	_, err := s.refreshChecklistForRental(rentalID)
+	return err
+}
+
+func (s *Store) refreshChecklistForRental(rentalID string) (bool, error) {
+	rows, err := s.DB.Query(`SELECT item_key FROM checklist_items WHERE rental_id = ?`, rentalID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	have := map[string]bool{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return false, err
+		}
+		have[key] = true
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	added := false
+	for i, def := range checklist.Items() {
+		if have[def.Key] {
+			continue
+		}
+		if _, err := s.DB.Exec(`INSERT INTO checklist_items (id, rental_id, section, item_key, label, essential, inspection_only, status, source, note, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, 'UNKNOWN', 'listing', '', ?)`,
+			ids.New(), rentalID, def.Section, def.Key, def.Label, boolInt(def.Essential), boolInt(def.InspectionOnly), i); err != nil {
+			return false, err
+		}
+		added = true
+	}
+	if added {
+		var b strings.Builder
+		args := make([]any, 0, len(checklist.Items())*2+1)
+		b.WriteString(`UPDATE checklist_items SET sort_order = CASE item_key`)
+		for i, def := range checklist.Items() {
+			b.WriteString(` WHEN ? THEN ?`)
+			args = append(args, def.Key, i)
+		}
+		b.WriteString(` ELSE sort_order END WHERE rental_id = ?`)
+		args = append(args, rentalID)
+		if _, err := s.DB.Exec(b.String(), args...); err != nil {
+			return false, err
+		}
+	}
+	return added, nil
+}
+
 func (s *Store) Flags(rentalID string) ([]models.Flag, error) {
 	rows, err := s.DB.Query(`SELECT id, rental_id, flag_type, item_key, label, reason, source FROM flags WHERE rental_id = ? ORDER BY flag_type, label`, rentalID)
 	if err != nil {

@@ -50,6 +50,8 @@ func (s *Server) Handler() http.Handler {
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/rentals", s.listRentals)
 	api.HandleFunc("POST /api/rentals", s.createRental)
+	api.HandleFunc("GET /api/rentals/matrix", s.listMatrix)
+	api.HandleFunc("POST /api/rentals/refresh", s.refreshAll)
 	api.HandleFunc("GET /api/rentals/{id}", s.getRental)
 	api.HandleFunc("PATCH /api/rentals/{id}", s.patchRental)
 	api.HandleFunc("DELETE /api/rentals/{id}", s.deleteRental)
@@ -58,6 +60,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PATCH /api/rentals/{id}/metrics", s.patchMetrics)
 	api.HandleFunc("GET /api/rentals/{id}/flags", s.getFlags)
 	api.HandleFunc("POST /api/rentals/{id}/process", s.processOne)
+	api.HandleFunc("POST /api/rentals/{id}/refresh", s.refreshOne)
 	api.HandleFunc("POST /api/rentals/process", s.processAll)
 	api.HandleFunc("GET /api/chat", s.getChat)
 	api.HandleFunc("POST /api/chat", s.postChat)
@@ -140,6 +143,39 @@ func (s *Server) listRentals(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
+type matrixRow struct {
+	Rental    models.Rental          `json:"rental"`
+	Checklist []models.ChecklistItem `json:"checklist"`
+	Metrics   []models.Metric        `json:"metrics"`
+}
+
+func (s *Server) listMatrix(w http.ResponseWriter, r *http.Request) {
+	rentals, err := s.Store.ListRentals()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	out := make([]matrixRow, 0, len(rentals))
+	for _, rental := range rentals {
+		if err := s.Store.EnsureChecklist(rental.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		items, err := s.Store.Checklist(rental.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		metrics, err := s.Store.Metrics(rental.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		out = append(out, matrixRow{Rental: rental, Checklist: items, Metrics: metrics})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Server) createRental(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		URL        string `json:"url"`
@@ -190,10 +226,16 @@ func (s *Server) pasteListing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) ingest(r *http.Request, rental models.Rental, pasted string) (models.RentalDetail, error) {
+	return s.extractListing(r, rental, pasted, false)
+}
+
+func (s *Server) extractListing(r *http.Request, rental models.Rental, pasted string, preserveHousehold bool) (models.RentalDetail, error) {
 	text := strings.TrimSpace(pasted)
 	html := ""
 	status := "extracted"
 	scrapeErr := ""
+	keptImage := rental.ImageURL
+	keptTimes := append([]string{}, rental.InspectionTimes...)
 	if text == "" {
 		fetched := listings.FetchPage(rental.URL)
 		rental.Source = fetched.Source
@@ -226,9 +268,17 @@ func (s *Server) ingest(r *http.Request, rental models.Rental, pasted string) (m
 			status = status + "+gpt"
 		}
 	}
-	facts = fillListingMedia(rental.URL, facts, html, text, false)
+	facts = fillListingMedia(rental.URL, facts, html, text, preserveHousehold)
 
 	apply.FactsToRental(&rental, facts)
+	if preserveHousehold {
+		if keptImage != "" {
+			rental.ImageURL = keptImage
+		}
+		if len(keptTimes) > 0 {
+			rental.InspectionTimes = keptTimes
+		}
+	}
 	raw, _ := json.Marshal(facts)
 	rental.ListingJSON = string(raw)
 	rental.RawExtract = text
@@ -250,7 +300,11 @@ func (s *Server) ingest(r *http.Request, rental models.Rental, pasted string) (m
 	if err != nil {
 		return models.RentalDetail{}, err
 	}
-	metrics = apply.PrefillMetrics(metrics, rental)
+	if preserveHousehold {
+		metrics = apply.PrefillEmptyMetrics(metrics, rental)
+	} else {
+		metrics = apply.PrefillMetrics(metrics, rental)
+	}
 	if err := s.Store.ReplaceMetrics(metrics); err != nil {
 		return models.RentalDetail{}, err
 	}
@@ -394,6 +448,79 @@ func (s *Server) processOne(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) refreshOne(w http.ResponseWriter, r *http.Request) {
+	detail, err := s.refreshListing(r, r.PathValue("id"))
+	if err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) refreshAll(w http.ResponseWriter, r *http.Request) {
+	rentals, err := s.Store.ListRentals()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	out := make([]models.RentalDetail, 0, len(rentals))
+	for _, rental := range rentals {
+		detail, err := s.refreshListing(r, rental.ID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		out = append(out, detail)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) refreshListing(r *http.Request, id string) (models.RentalDetail, error) {
+	if err := s.Store.EnsureChecklist(id); err != nil {
+		return models.RentalDetail{}, err
+	}
+	rental, err := s.Store.GetRental(id)
+	if err != nil {
+		return models.RentalDetail{}, err
+	}
+	text := strings.TrimSpace(rental.RawExtract)
+	if text == "" {
+		text = strings.TrimSpace(rental.ListingDescription)
+	}
+	facts := listings.HeuristicExtract(text)
+	items, err := s.Store.Checklist(id)
+	if err != nil {
+		return models.RentalDetail{}, err
+	}
+	amenityKeys := map[string]bool{"washer": true, "dryer": true, "dishwasher": true, "pool": true}
+	for i := range items {
+		if !amenityKeys[items[i].Key] {
+			continue
+		}
+		if items[i].Source == "inspection" && items[i].Status != models.StatusUnknown {
+			continue
+		}
+		status, note := apply.AmenityStatus(items[i].Key, facts)
+		if status == models.StatusUnknown {
+			continue
+		}
+		items[i].Status = status
+		items[i].Source = "listing"
+		items[i].Note = note
+	}
+	if err := s.Store.ReplaceChecklist(items); err != nil {
+		return models.RentalDetail{}, err
+	}
+	if err := s.Store.RecomputeFlags(id); err != nil {
+		return models.RentalDetail{}, err
+	}
+	return s.Store.GetDetail(id)
 }
 
 func (s *Server) processAll(w http.ResponseWriter, r *http.Request) {

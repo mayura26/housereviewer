@@ -138,6 +138,10 @@ type ListingFacts struct {
 	HasSecureParking   *bool    `json:"hasSecureParking"`
 	HasInternalLaundry *bool    `json:"hasInternalLaundry"`
 	HasBalcony         *bool    `json:"hasBalcony"`
+	HasPool            *bool    `json:"hasPool"`
+	HasWasher          *bool    `json:"hasWasher"`
+	HasDryer           *bool    `json:"hasDryer"`
+	HasDishwasher      *bool    `json:"hasDishwasher"`
 	NBN                string   `json:"nbn"`
 	ListingTitle       string   `json:"listingTitle"`
 	ListingDescription string   `json:"listingDescription"`

@@ -16,6 +16,15 @@ var (
 	studyRe     = regexp.MustCompile(`(?i)\b(\d+\s*)?(?:bedder\s*\+\s*)?study\b|\bstudy area\b|\bstudy room\b`)
 	areaRe      = regexp.MustCompile(`(?i)(\d+(?:\.\d+)?)\s*(?:sqm|m2|m²)`)
 	addressLine = regexp.MustCompile(`(?i)\d+[A-Za-z]?(?:/\d+[A-Za-z]?)?\s+[A-Za-z0-9' .\-]+,\s*[A-Za-z .\-]+,\s*(?:NSW|VIC|QLD|SA|WA|TAS|ACT|NT)\s*\d{4}`)
+	washerRe    = regexp.MustCompile(`(?i)\bwashing machines?\b|\bwashers?\b`)
+	dryerRe     = regexp.MustCompile(`(?i)\b(?:clothes\s+)?dryers?\b`)
+	hairDryerRe = regexp.MustCompile(`(?i)\bhair[\s-]*dryers?\b`)
+	dishRe      = regexp.MustCompile(`(?i)\bdishwashers?\b`)
+	poolRe      = regexp.MustCompile(`(?i)\b(?:swimming\s+)?pools?\b`)
+	noWasherRe  = regexp.MustCompile(`(?i)\bno\s+(?:washing machines?|washers?)\b|\bwithout\s+(?:a\s+)?(?:washing machines?|washers?)\b`)
+	noDryerRe   = regexp.MustCompile(`(?i)\bno\s+(?:clothes\s+)?dryers?\b|\bwithout\s+(?:a\s+)?(?:clothes\s+)?dryers?\b`)
+	noDishRe    = regexp.MustCompile(`(?i)\bno\s+dishwashers?\b|\bwithout\s+(?:a\s+)?dishwashers?\b`)
+	noPoolRe    = regexp.MustCompile(`(?i)\bno\s+(?:swimming\s+)?pools?\b|\bwithout\s+(?:a\s+)?(?:swimming\s+)?pools?\b`)
 )
 
 func HeuristicExtract(text string) models.ListingFacts {
@@ -84,6 +93,27 @@ func HeuristicExtract(text string) models.ListingFacts {
 	}
 	if strings.Contains(lower, "balcony") || strings.Contains(lower, "courtyard") || strings.Contains(lower, "garden") {
 		facts.HasBalcony = boolPtr(true)
+	}
+	if noWasherRe.MatchString(text) {
+		facts.HasWasher = boolPtr(false)
+	} else if washerRe.MatchString(text) {
+		facts.HasWasher = boolPtr(true)
+	}
+	dryerText := hairDryerRe.ReplaceAllString(text, " ")
+	if noDryerRe.MatchString(dryerText) {
+		facts.HasDryer = boolPtr(false)
+	} else if dryerRe.MatchString(dryerText) {
+		facts.HasDryer = boolPtr(true)
+	}
+	if noDishRe.MatchString(text) {
+		facts.HasDishwasher = boolPtr(false)
+	} else if dishRe.MatchString(text) {
+		facts.HasDishwasher = boolPtr(true)
+	}
+	if noPoolRe.MatchString(text) {
+		facts.HasPool = boolPtr(false)
+	} else if poolRe.MatchString(text) {
+		facts.HasPool = boolPtr(true)
 	}
 	if strings.Contains(lower, "available now") {
 		facts.Availability = "Available now"
@@ -157,6 +187,18 @@ func MergeFacts(base, overlay models.ListingFacts) models.ListingFacts {
 	}
 	if overlay.HasBalcony != nil {
 		out.HasBalcony = overlay.HasBalcony
+	}
+	if overlay.HasPool != nil {
+		out.HasPool = overlay.HasPool
+	}
+	if overlay.HasWasher != nil {
+		out.HasWasher = overlay.HasWasher
+	}
+	if overlay.HasDryer != nil {
+		out.HasDryer = overlay.HasDryer
+	}
+	if overlay.HasDishwasher != nil {
+		out.HasDishwasher = overlay.HasDishwasher
 	}
 	if overlay.NBN != "" {
 		out.NBN = overlay.NBN

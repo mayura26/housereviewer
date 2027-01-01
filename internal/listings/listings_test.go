@@ -71,6 +71,38 @@ ensuite with bath. Secure parking. nbn FTTB`
 	}
 }
 
+func TestHeuristicExtractAmenities(t *testing.T) {
+	facts := HeuristicExtract("Internal laundry with washing machine, clothes dryer and dishwasher. Building swimming pool.")
+	if facts.HasInternalLaundry == nil || !*facts.HasInternalLaundry {
+		t.Fatal("expected laundry")
+	}
+	if facts.HasWasher == nil || !*facts.HasWasher {
+		t.Fatal("expected washer")
+	}
+	if facts.HasDryer == nil || !*facts.HasDryer {
+		t.Fatal("expected dryer")
+	}
+	if facts.HasDishwasher == nil || !*facts.HasDishwasher {
+		t.Fatal("expected dishwasher")
+	}
+	if facts.HasPool == nil || !*facts.HasPool {
+		t.Fatal("expected pool")
+	}
+
+	hair := HeuristicExtract("Bathroom includes a hair dryer.")
+	if hair.HasDryer != nil {
+		t.Fatal("hair dryer should not count as a clothes dryer")
+	}
+	laundryOnly := HeuristicExtract("Internal laundry.")
+	if laundryOnly.HasWasher != nil || laundryOnly.HasDryer != nil {
+		t.Fatal("laundry alone should not imply washer or dryer")
+	}
+	liverpool := HeuristicExtract("Apartment in Liverpool.")
+	if liverpool.HasPool != nil {
+		t.Fatal("Liverpool should not count as a pool")
+	}
+}
+
 func TestAllowedImageURL(t *testing.T) {
 	got, ok := AllowedImageURL("https://i2.au.reastatic.net/{size}/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg")
 	if !ok || got != "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg" {

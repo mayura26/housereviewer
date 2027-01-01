@@ -72,7 +72,14 @@ Use these when deciding what to extract. Do not invent missing facts.
 - Air conditioning
 - Secure parking
 
-If a fact is not stated on the listing, omit it. Omitted facts stay `UNKNOWN`. Do not guess `false` or `0`.
+Also extract these amenities when the listing states them. They are not hard requirements:
+
+- Pool
+- Washing machine
+- Dryer
+- Dishwasher
+
+If a fact is not stated on the listing, omit it. Omitted facts stay `UNKNOWN`. Do not guess `false` or `0`. A hair dryer is not a clothes dryer. Laundry alone does not mean a washer or dryer is included.
 
 ## Endpoints
 
@@ -136,6 +143,8 @@ Read one property, including checklist, metrics, flags, score if present, listin
 
 `rental.imageUrl` is the stored listing photo URL, or an empty string if none is stored. `rental.inspectionTimes` is the listing open-for-inspection schedule. It is an array and is empty when no times are stored. These times come from the listing. They are not the household booked inspection date in `rental.inspectionDate`. `rental.rank` is the household preference rank. `1` is the top choice. `null` means unranked. Rank is separate from the 0-100 inspection score.
 
+The checklist includes amenity items `pool`, `washer`, `dryer`, and `dishwasher`. If the listing does not state those facts, the items stay `UNKNOWN`. The checklist also includes `parcel_location` (`Suitable location for parcels`). That item is verified at inspection and stays `UNKNOWN` until then.
+
 Each metric includes `kind` and, for closed answers, `options`. A blank metric value means unknown. Do not treat a blank closed answer as `No` or `Small`.
 
 Exact metrics:
@@ -191,14 +200,18 @@ curl -sS "$BASE_URL/api/ingest/rentals" \
     "hasSecureParking": true,
     "hasInternalLaundry": true,
     "hasBalcony": true,
+    "hasPool": true,
+    "hasWasher": true,
+    "hasDryer": false,
+    "hasDishwasher": true,
     "nbn": "nbn FTTB",
     "listingTitle": "2 bedder + study with car space",
-    "listingDescription": "Unfurnished apartment with study, bathtub, air conditioning and secure parking.",
+    "listingDescription": "Unfurnished apartment with study, bathtub, air conditioning, secure parking, pool, washing machine and dishwasher.",
     "features": ["Study", "Built-in wardrobes"],
     "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
     "inspectionTimes": ["Sat 3 Jan 10:00 am - 10:15 am"],
     "rank": 1,
-    "listingText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\nAvailable now\n2 bedder+Study\n2 bathrooms\nensuite with bath\nAir conditioning\nSecure parking\nUnfurnished"
+    "listingText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\nAvailable now\n2 bedder+Study\n2 bathrooms\nensuite with bath\nAir conditioning\nSecure parking\nUnfurnished\nWashing machine\nDishwasher\nNo dryer\nBuilding pool"
   }'
 ```
 
@@ -226,6 +239,10 @@ Update the same listing later by posting the same `url` again. Omitted fields do
 | `hasSecureParking` | boolean | Optional. |
 | `hasInternalLaundry` | boolean | Optional. |
 | `hasBalcony` | boolean | Optional. Also use for courtyard or garden. |
+| `hasPool` | boolean | Optional. Building, complex, or listing pool. |
+| `hasWasher` | boolean | Optional. Washing machine. |
+| `hasDryer` | boolean | Optional. Clothes dryer. A hair dryer is not a dryer. |
+| `hasDishwasher` | boolean | Optional. |
 | `nbn` | string | Optional. |
 | `listingTitle` | string | Optional. |
 | `listingDescription` | string | Optional. |
@@ -339,8 +356,8 @@ Internal extraction or database failures return `500` with `{"error":"request fa
 
 1. `GET /api/ingest/rentals` and note listing URLs already stored.
 2. Open each new realestate.com.au or domain.com.au listing.
-3. Extract only facts that are actually stated, including a listing photo URL and inspection times when they are shown.
+3. Extract only facts that are actually stated, including a listing photo URL, inspection times, and amenities such as pool, washing machine, dryer, and dishwasher when they are shown.
 4. `POST /api/ingest/rentals` with `url`, structured facts, `listingText`, `imageUrl`, and `inspectionTimes` when available. That payload is stored without GPT extraction or a live page fetch.
-5. If a listing URL is already stored, post again to the same endpoint to update it.
+5. If a listing URL is already stored, post again to the same endpoint to update it. Send `hasPool`, `hasWasher`, `hasDryer`, and `hasDishwasher` when the listing states them. Do not send `parcel_location`; that checklist item is recorded in the app at inspection.
 6. Leave unknown fields out of the JSON.
 7. After a property exists, set household preference with `rank` on create or update, or with `PATCH /api/ingest/rentals/{id}`. Rank 1 is the top choice. Ranking a property shuffles the others.
