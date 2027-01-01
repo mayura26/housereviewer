@@ -121,6 +121,17 @@ function checklistSummary(items) {
   return bits.join(" · ");
 }
 
+function rentalTitle(rental) {
+  return rental?.address || rental?.listingTitle || "Untitled listing";
+}
+
+function processStatusLabel(item) {
+  if (item.status === "running") return "Scoring";
+  if (item.status === "done") return item.score == null ? "Done" : `Done · ${Math.round(item.score)}`;
+  if (item.status === "failed") return "Failed";
+  return "Waiting";
+}
+
 function rentalSearchText(rental) {
   return [
     rental?.address,
@@ -165,12 +176,17 @@ class HrApp extends HTMLElement {
       openDossierSections: [],
       searchDraft: "",
       searchQuery: "",
+      processRun: null,
     };
     this.searchTimer = null;
     this.searchCaret = null;
+    this.processKeyHandler = (e) => {
+      if (e.key === "Escape") this.closeProcessDialog();
+    };
   }
 
   async connectedCallback() {
+    document.addEventListener("keydown", this.processKeyHandler);
     try {
       const session = await api.session();
       this.state.authed = session.authenticated;
@@ -183,6 +199,7 @@ class HrApp extends HTMLElement {
 
   disconnectedCallback() {
     this.clearSearchTimer();
+    document.removeEventListener("keydown", this.processKeyHandler);
   }
 
   clearSearchTimer() {
@@ -310,9 +327,11 @@ class HrApp extends HTMLElement {
       </header>
       <main class="main">${this.viewHTML()}</main>
       <nav class="bottom-nav">${this.navButtons()}</nav>
+      ${this.processDialogHTML()}
     </div>`;
     this.bind();
     this.restoreSearchCaret();
+    this.focusProcessDialog();
   }
 
   navButtons() {
@@ -356,7 +375,7 @@ class HrApp extends HTMLElement {
     return `<div class="board-toolbar">
         <div class="row" style="justify-content:space-between">
           <h2>Viewing board</h2>
-          <button class="btn" id="process-all">Process all</button>
+          <button class="btn" id="process-all" ${this.state.processRun?.running ? "disabled" : ""}>Process all</button>
         </div>
         <label class="board-search">
           <span>Search properties</span>
@@ -489,7 +508,7 @@ class HrApp extends HTMLElement {
     return `<section>
       <h2>Compare apartments</h2>
       <div class="chips">${this.state.rentals.map((r) => `<button class="chip ${this.state.compareIds.includes(r.id) ? "pass" : ""}" data-compare="${r.id}">${r.address || r.listingTitle || "Listing"}</button>`).join("")}</div>
-      <div class="row" style="margin:12px 0"><button class="btn" id="process-all">Process all</button></div>
+      <div class="row" style="margin:12px 0"><button class="btn" id="process-all" ${this.state.processRun?.running ? "disabled" : ""}>Process all</button></div>
       ${selected.length < 2 ? `<p>Select at least two apartments.</p>` : `<table class="compare-table">
         <thead><tr><th></th>${selected.map((r) => `<th>${r.address || "Listing"}</th>`).join("")}</tr></thead>
         <tbody>
@@ -521,6 +540,101 @@ class HrApp extends HTMLElement {
         ${this.state.rentals.map((r) => `<p><strong>${r.address || "Listing"}</strong><br>${rankLabel(r)} · ${r.unmetCount} unmet · ${r.missingCount} missing</p>`).join("")}
       </aside>
     </div>`;
+  }
+
+  processDialogHTML() {
+    const run = this.state.processRun;
+    if (!run?.open) return "";
+    const closeDisabled = run.running ? "disabled" : "";
+    const items = run.items || [];
+    const list = items.length
+      ? `<ol class="process-list">${items.map((item, i) => `<li class="process-item ${item.status}${run.running && i === run.currentIndex ? " current" : ""}">
+          <div>
+            <strong>${escapeHTML(item.label)}</strong>
+            ${item.error ? `<div class="meta">${escapeHTML(item.error)}</div>` : ""}
+          </div>
+          <span class="process-status">${escapeHTML(processStatusLabel(item))}</span>
+        </li>`).join("")}</ol>`
+      : `<p>No apartments to process.</p>`;
+    return `<div class="process-overlay" id="process-overlay">
+      <section class="process-dialog panel" id="process-dialog" role="dialog" aria-modal="true" aria-labelledby="process-dialog-title" tabindex="-1">
+        <div class="kicker">Scoring desk</div>
+        <h2 id="process-dialog-title">Process all</h2>
+        <p class="process-dialog-status">${escapeHTML(run.summary || "")}</p>
+        ${list}
+        <div class="row">
+          <button class="btn" id="process-dialog-close" ${closeDisabled}>Close</button>
+        </div>
+      </section>
+    </div>`;
+  }
+
+  focusProcessDialog() {
+    const dialog = this.querySelector("#process-dialog");
+    if (!dialog) return;
+    const closeBtn = this.querySelector("#process-dialog-close");
+    if (!this.state.processRun?.running && closeBtn && !closeBtn.disabled) {
+      closeBtn.focus();
+      return;
+    }
+    dialog.focus();
+  }
+
+  closeProcessDialog() {
+    if (!this.state.processRun?.open || this.state.processRun.running) return;
+    this.state.processRun = null;
+    this.render();
+  }
+
+  async startProcessAll() {
+    if (this.state.processRun?.running) return;
+    const items = (this.state.rentals || []).map((rental) => ({
+      id: rental.id,
+      label: rentalTitle(rental),
+      status: "pending",
+      score: rental.score ?? null,
+      error: "",
+    }));
+    this.state.processRun = {
+      open: true,
+      running: items.length > 0,
+      currentIndex: 0,
+      items,
+      summary: items.length ? `Queued ${items.length} apartment${items.length === 1 ? "" : "s"}` : "No apartments to process.",
+    };
+    this.render();
+    if (!items.length) return;
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      item.status = "running";
+      this.state.processRun.currentIndex = i;
+      this.state.processRun.summary = `Scoring ${i + 1} of ${items.length}: ${item.label}`;
+      this.render();
+      try {
+        const detail = await api.processOne(item.id);
+        item.status = "done";
+        item.score = detail?.rental?.score ?? null;
+        item.error = "";
+      } catch (err) {
+        item.status = "failed";
+        item.error = err.message || "Request failed";
+      }
+      this.render();
+    }
+
+    const failed = items.filter((item) => item.status === "failed").length;
+    const done = items.filter((item) => item.status === "done").length;
+    this.state.processRun.running = false;
+    this.state.processRun.summary = failed
+      ? `Finished ${done} scored, ${failed} failed.`
+      : `Finished ${done} apartment${done === 1 ? "" : "s"}.`;
+    try {
+      await this.refresh();
+    } catch (err) {
+      this.state.error = err.message;
+    }
+    this.render();
   }
 
   bind() {
@@ -557,13 +671,10 @@ class HrApp extends HTMLElement {
       });
     });
     this.querySelectorAll("img.listing-photo").forEach((img) => img.addEventListener("error", () => img.remove()));
-    this.querySelector("#process-all")?.addEventListener("click", async () => {
-      this.state.busy = true;
-      this.render();
-      await api.processAll();
-      await this.refresh();
-      this.state.busy = false;
-      this.render();
+    this.querySelector("#process-all")?.addEventListener("click", () => this.startProcessAll());
+    this.querySelector("#process-dialog-close")?.addEventListener("click", () => this.closeProcessDialog());
+    this.querySelector("#process-overlay")?.addEventListener("click", (e) => {
+      if (e.target.id === "process-overlay") this.closeProcessDialog();
     });
     this.querySelector("#add-form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
