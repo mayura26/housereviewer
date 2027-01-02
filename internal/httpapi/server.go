@@ -58,6 +58,11 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PATCH /api/rentals/{id}/checklist", s.patchChecklist)
 	api.HandleFunc("PATCH /api/rentals/{id}/metrics", s.patchMetrics)
 	api.HandleFunc("PATCH /api/rentals/{id}/dossier", s.patchDossier)
+	api.HandleFunc("PATCH /api/rentals/{id}/floorplan", s.patchFloorPlan)
+	api.HandleFunc("GET /api/furniture", s.listFurniture)
+	api.HandleFunc("POST /api/furniture", s.createFurniture)
+	api.HandleFunc("PATCH /api/furniture/{id}", s.patchFurniture)
+	api.HandleFunc("DELETE /api/furniture/{id}", s.deleteFurniture)
 	api.HandleFunc("GET /api/rentals/{id}/flags", s.getFlags)
 	api.HandleFunc("POST /api/rentals/{id}/process", s.processOne)
 	api.HandleFunc("POST /api/rentals/process", s.processAll)
@@ -160,6 +165,10 @@ func (s *Server) listMatrix(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		if err := s.Store.EnsureMetrics(rental.ID); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 		items, err := s.Store.Checklist(rental.ID)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
@@ -235,6 +244,7 @@ func (s *Server) extractListing(r *http.Request, rental models.Rental, pasted st
 	scrapeErr := ""
 	keptImage := rental.ImageURL
 	keptTimes := append([]string{}, rental.InspectionTimes...)
+	keptFloorPlan := rental.FloorPlanURL
 	if text == "" {
 		fetched := listings.FetchPage(rental.URL)
 		rental.Source = fetched.Source
@@ -277,6 +287,11 @@ func (s *Server) extractListing(r *http.Request, rental models.Rental, pasted st
 		if len(keptTimes) > 0 {
 			rental.InspectionTimes = keptTimes
 		}
+		if keptFloorPlan != "" {
+			rental.FloorPlanURL = keptFloorPlan
+		}
+	} else if rental.FloorPlanURL == "" {
+		rental.FloorPlanURL = keptFloorPlan
 	}
 	raw, _ := json.Marshal(facts)
 	rental.ListingJSON = string(raw)
@@ -300,9 +315,9 @@ func (s *Server) extractListing(r *http.Request, rental models.Rental, pasted st
 		return models.RentalDetail{}, err
 	}
 	if preserveHousehold {
-		metrics = apply.PrefillEmptyMetrics(metrics, rental)
+		metrics = apply.PrefillEmptyMetrics(metrics, rental, facts)
 	} else {
-		metrics = apply.PrefillMetrics(metrics, rental)
+		metrics = apply.PrefillMetrics(metrics, rental, facts)
 	}
 	if err := s.Store.ReplaceMetrics(metrics); err != nil {
 		return models.RentalDetail{}, err
@@ -314,7 +329,23 @@ func (s *Server) extractListing(r *http.Request, rental models.Rental, pasted st
 }
 
 func (s *Server) getRental(w http.ResponseWriter, r *http.Request) {
-	detail, err := s.Store.GetDetail(r.PathValue("id"))
+	id := r.PathValue("id")
+	if _, err := s.Store.GetRental(id); err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := s.Store.EnsureChecklist(id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := s.Store.EnsureMetrics(id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	detail, err := s.Store.GetDetail(id)
 	if err == sql.ErrNoRows {
 		writeError(w, http.StatusNotFound, "rental not found")
 		return
@@ -334,6 +365,7 @@ func (s *Server) patchRental(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		InspectionDate   *string         `json:"inspectionDate"`
+		InspectionStatus *string         `json:"inspectionStatus"`
 		InspectionBooked *bool           `json:"inspectionBooked"`
 		Notes            *string         `json:"notes"`
 		Address          *string         `json:"address"`
@@ -348,11 +380,16 @@ func (s *Server) patchRental(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	status, err := inspectionStatusFromBody(body.InspectionStatus, body.InspectionBooked)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if body.InspectionDate != nil {
 		rental.InspectionDate = *body.InspectionDate
 	}
-	if body.InspectionBooked != nil {
-		rental.InspectionBooked = *body.InspectionBooked
+	if status != nil {
+		rental.InspectionStatus = *status
 	}
 	if body.Notes != nil {
 		rental.Notes = *body.Notes
@@ -360,7 +397,7 @@ func (s *Server) patchRental(w http.ResponseWriter, r *http.Request) {
 	if body.Address != nil {
 		rental.Address = *body.Address
 	}
-	if body.InspectionDate != nil || body.InspectionBooked != nil || body.Notes != nil || body.Address != nil {
+	if body.InspectionDate != nil || status != nil || body.Notes != nil || body.Address != nil {
 		if err := s.Store.SaveRental(rental); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -375,7 +412,7 @@ func (s *Server) patchRental(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-	} else if body.InspectionDate == nil && body.InspectionBooked == nil && body.Notes == nil && body.Address == nil {
+	} else if body.InspectionDate == nil && status == nil && body.Notes == nil && body.Address == nil {
 		if err := s.Store.SaveRental(rental); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
@@ -386,7 +423,10 @@ func (s *Server) patchRental(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteRental(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.DeleteRental(r.PathValue("id")); err != nil {
+	if err := s.Store.DeleteRental(r.PathValue("id")); err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -438,6 +478,7 @@ func (s *Server) patchDossier(w http.ResponseWriter, r *http.Request) {
 		Checklist        []models.ChecklistItem `json:"checklist"`
 		Notes            *string                `json:"notes"`
 		InspectionDate   *string                `json:"inspectionDate"`
+		InspectionStatus *string                `json:"inspectionStatus"`
 		InspectionBooked *bool                  `json:"inspectionBooked"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -453,7 +494,12 @@ func (s *Server) patchDossier(w http.ResponseWriter, r *http.Request) {
 	if len(items) == 0 {
 		items = body.Checklist
 	}
-	if err := s.Store.SaveDossier(id, body.Metrics, items, body.Notes, body.InspectionDate, body.InspectionBooked); err != nil {
+	status, err := inspectionStatusFromBody(body.InspectionStatus, body.InspectionBooked)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.Store.SaveDossier(id, body.Metrics, items, body.Notes, body.InspectionDate, status); err != nil {
 		if err == sql.ErrNoRows {
 			writeError(w, http.StatusNotFound, "rental not found")
 			return
@@ -467,6 +513,132 @@ func (s *Server) patchDossier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) patchFloorPlan(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	rental, err := s.Store.GetRental(id)
+	if err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	var body struct {
+		FloorPlanURL    *string                 `json:"floorPlanUrl"`
+		FloorPlanLayout *models.FloorPlanLayout `json:"floorPlanLayout"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	floorPlanURL := rental.FloorPlanURL
+	if body.FloorPlanURL != nil {
+		raw := strings.TrimSpace(*body.FloorPlanURL)
+		if raw == "" {
+			floorPlanURL = ""
+		} else if allowed, ok := listings.AllowedImageURL(raw); ok {
+			floorPlanURL = allowed
+		} else {
+			writeError(w, http.StatusBadRequest, "floorPlanUrl is invalid")
+			return
+		}
+	}
+	layout := rental.FloorPlanLayout
+	if body.FloorPlanLayout != nil {
+		layout = *body.FloorPlanLayout
+	}
+	if err := s.Store.SaveFloorPlan(id, floorPlanURL, layout); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	detail, err := s.Store.GetDetail(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) listFurniture(w http.ResponseWriter, r *http.Request) {
+	items, err := s.Store.ListFurniture()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (s *Server) createFurniture(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name   string  `json:"name"`
+		WidthM float64 `json:"widthM"`
+		DepthM float64 `json:"depthM"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	item, err := s.Store.CreateFurniture(body.Name, body.WidthM, body.DepthM)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, item)
+}
+
+func (s *Server) patchFurniture(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	current, err := s.Store.GetFurniture(id)
+	if err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "furniture not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	var body struct {
+		Name   *string  `json:"name"`
+		WidthM *float64 `json:"widthM"`
+		DepthM *float64 `json:"depthM"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	name := current.Name
+	width := current.WidthM
+	depth := current.DepthM
+	if body.Name != nil {
+		name = *body.Name
+	}
+	if body.WidthM != nil {
+		width = *body.WidthM
+	}
+	if body.DepthM != nil {
+		depth = *body.DepthM
+	}
+	item, err := s.Store.UpdateFurniture(id, name, width, depth)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *Server) deleteFurniture(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := s.Store.DeleteFurniture(id); err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "furniture not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) getFlags(w http.ResponseWriter, r *http.Request) {
@@ -592,7 +764,7 @@ func (s *Server) postChat(w http.ResponseWriter, r *http.Request) {
 	system := `You are helping compare rental apartments for a household inspection.
 Always mention unmet requirements and missing information when comparing or recommending.
 Do not treat unknown checklist items as confirmed.
-Hard requirements: max $1,200/week, unfurnished, 3 bedrooms or 2 bedrooms plus 1 study, 2 bathrooms, bathtub, air conditioning, secure parking.
+Hard requirements: max $1,200/week, unfurnished, 3 bedrooms or 2 bedrooms plus 1 study, 2 bathrooms, bathtub, air conditioning. Parking is recorded as none, 1, or 2 slots.
 Scores are out of 100 and never override unmet hard requirements.
 Household rank is a preference order where 1 is the top choice. Unranked apartments have no household rank. Rank is separate from the inspection score.
 
@@ -717,6 +889,21 @@ func (s *Server) chatSummary(ids []string) (string, error) {
 		return "No apartments saved yet.", nil
 	}
 	return b.String(), nil
+}
+
+func inspectionStatusFromBody(status *string, booked *bool) (*string, error) {
+	if status != nil {
+		value := strings.ToLower(strings.TrimSpace(*status))
+		if !models.ValidInspectionStatus(value) {
+			return nil, fmt.Errorf("inspection status must be no, booked, or complete")
+		}
+		return &value, nil
+	}
+	if booked != nil {
+		value := models.InspectionStatusFromBooked(*booked)
+		return &value, nil
+	}
+	return nil, nil
 }
 
 func clip(s string, n int) string {

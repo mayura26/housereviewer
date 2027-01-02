@@ -13,7 +13,6 @@ func TestMissingIsNotPassOrFail(t *testing.T) {
 	study := true
 	rental := models.Rental{WeeklyRent: &rent, Bedrooms: &beds, Bathrooms: &baths, HasStudy: &study}
 	items := []models.ChecklistItem{
-		{Key: "within_budget", Label: "Within budget", Essential: true, Status: models.StatusPass, Source: "listing"},
 		{Key: "bathtub", Label: "Bathtub", Essential: true, Status: models.StatusUnknown, Source: "listing"},
 		{Key: "unfurnished", Label: "Unfurnished", Essential: true, Status: models.StatusUnknown, Source: "listing"},
 		{Key: "no_mould", Label: "No visible mould", Status: models.StatusUnknown, Source: "listing", InspectionOnly: true},
@@ -39,12 +38,16 @@ func TestMissingIsNotPassOrFail(t *testing.T) {
 func TestConfirmedFailIsUnmet(t *testing.T) {
 	rent := 1300.0
 	rental := models.Rental{WeeklyRent: &rent}
-	items := []models.ChecklistItem{
-		{Key: "within_budget", Label: "Within budget", Essential: true, Status: models.StatusFail, Source: "listing"},
+	got := Compute(rental, nil, nil)
+	if len(got) != 1 || got[0].Type != TypeUnmet || got[0].Key != "weekly_rent" {
+		t.Fatalf("expected unmet rent flag, got %#v", got)
 	}
-	got := Compute(rental, items, nil)
-	if len(got) != 1 || got[0].Type != TypeUnmet {
-		t.Fatalf("expected unmet flag, got %#v", got)
+}
+
+func TestMissingRentIsMissing(t *testing.T) {
+	got := Compute(models.Rental{}, nil, nil)
+	if len(got) != 1 || got[0].Type != TypeMissing || got[0].Key != "weekly_rent" {
+		t.Fatalf("expected missing rent flag, got %#v", got)
 	}
 }
 

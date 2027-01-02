@@ -99,10 +99,22 @@ func EnrichFacts(facts models.ListingFacts, htmlText, text string) models.Listin
 	if facts.ImageURL == "" {
 		overlay.ImageURL = imageURL
 	}
+	if facts.FloorPlanURL == "" {
+		overlay.FloorPlanURL = ExtractFloorPlan(htmlText, text)
+	}
 	if len(facts.InspectionTimes) == 0 {
 		overlay.InspectionTimes = times
 	}
 	return MergeFacts(facts, overlay)
+}
+
+func ExtractFloorPlan(htmlText, text string) string {
+	if strings.TrimSpace(htmlText) != "" {
+		if found := extractFloorPlanFromHTML(htmlText); found != "" {
+			return found
+		}
+	}
+	return firstAllowedFloorPlanURL(htmlText + "\n" + text)
 }
 
 func ExtractMedia(htmlText, text string) (string, []string) {
@@ -181,6 +193,175 @@ func extractMediaFromHTML(raw string) (string, []string) {
 		acc.image = firstAllowedImageURL(raw)
 	}
 	return acc.image, NormalizeInspectionTimes(acc.times)
+}
+
+func extractFloorPlanFromHTML(raw string) string {
+	doc, err := html.Parse(strings.NewReader(raw))
+	if err != nil {
+		return firstAllowedFloorPlanURL(raw)
+	}
+	acc := floorPlanAcc{}
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			switch n.Data {
+			case "img":
+				acc.addCandidate(attr(n, "src"), attr(n, "alt")+" "+attr(n, "title")+" "+attr(n, "aria-label"))
+				acc.addCandidate(attr(n, "data-src"), attr(n, "alt")+" "+attr(n, "title")+" "+attr(n, "aria-label"))
+			case "a":
+				acc.addCandidate(attr(n, "href"), attr(n, "title")+" "+attr(n, "aria-label"))
+			case "meta":
+				prop := strings.ToLower(attr(n, "property") + " " + attr(n, "name"))
+				if strings.Contains(prop, "floorplan") || strings.Contains(prop, "floor-plan") {
+					acc.addURL(attr(n, "content"))
+				}
+			case "script":
+				script := scriptText(n)
+				if script != "" {
+					acc.walkScript(script)
+				}
+				return
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(doc)
+	if acc.url == "" {
+		acc.url = firstAllowedFloorPlanURL(raw)
+	}
+	return acc.url
+}
+
+type floorPlanAcc struct {
+	url string
+}
+
+func (a *floorPlanAcc) addURL(raw string) {
+	if a.url != "" {
+		return
+	}
+	if allowed, ok := AllowedImageURL(html.UnescapeString(raw)); ok {
+		a.url = allowed
+	}
+}
+
+func (a *floorPlanAcc) addCandidate(raw, hint string) {
+	if a.url != "" {
+		return
+	}
+	if allowed, ok := AllowedImageURL(html.UnescapeString(raw)); ok && (looksLikeFloorplan(allowed) || looksLikeFloorplan(hint)) {
+		a.url = allowed
+	}
+}
+
+func (a *floorPlanAcc) walkScript(script string) {
+	script = strings.TrimSpace(script)
+	if script == "" {
+		return
+	}
+	if strings.Contains(script, "ArgonautExchange") {
+		if blob := jsonObjectRe.FindString(script); blob != "" {
+			a.walkJSONBytes([]byte(blob))
+		}
+	}
+	if parsed, ok := parseJSONValue(script); ok {
+		a.walkJSON(parsed)
+		return
+	}
+	if blob := jsonObjectRe.FindString(script); blob != "" {
+		a.walkJSONBytes([]byte(blob))
+	}
+}
+
+func (a *floorPlanAcc) walkJSONBytes(raw []byte) {
+	var parsed any
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		return
+	}
+	a.walkJSON(parsed)
+}
+
+func (a *floorPlanAcc) walkJSON(v any) {
+	if a.url != "" {
+		return
+	}
+	switch typed := v.(type) {
+	case map[string]any:
+		a.walkMap(typed)
+	case []any:
+		for _, item := range typed {
+			a.walkJSON(item)
+		}
+	case string:
+		trimmed := strings.TrimSpace(typed)
+		if looksLikeFloorplan(trimmed) {
+			a.addURL(trimmed)
+			return
+		}
+		if parsed, ok := parseJSONValue(trimmed); ok {
+			a.walkJSON(parsed)
+		}
+	}
+}
+
+func (a *floorPlanAcc) walkMap(m map[string]any) {
+	if a.url != "" {
+		return
+	}
+	if floorPlanHint(m) {
+		a.addFromValue(m)
+	}
+	for _, key := range []string{"floorplan", "floorPlan", "floorplans", "floorPlans", "floorPlanUrl", "floorplanUrl"} {
+		if value, ok := m[key]; ok {
+			a.addFromValue(value)
+		}
+	}
+	for _, value := range m {
+		a.walkJSON(value)
+	}
+}
+
+func (a *floorPlanAcc) addFromValue(v any) {
+	if a.url != "" {
+		return
+	}
+	switch typed := v.(type) {
+	case string:
+		a.addURL(typed)
+	case map[string]any:
+		for _, key := range []string{"templatedUrl", "url", "imageUrl", "href", "src"} {
+			a.addURL(stringValue(typed[key]))
+		}
+		if original, ok := typed["original"].(map[string]any); ok {
+			a.addURL(stringValue(original["url"]))
+		}
+		a.walkJSON(typed)
+	case []any:
+		for _, item := range typed {
+			a.addFromValue(item)
+		}
+	}
+}
+
+func floorPlanHint(m map[string]any) bool {
+	for _, key := range []string{"type", "category", "mediaType", "name", "label", "alt", "title"} {
+		if looksLikeFloorplan(stringValue(m[key])) {
+			return true
+		}
+	}
+	return false
+}
+
+func firstAllowedFloorPlanURL(raw string) string {
+	for _, match := range httpsURLRe.FindAllString(raw, -1) {
+		match = strings.TrimRight(match, ".,);]")
+		if allowed, ok := AllowedImageURL(html.UnescapeString(match)); ok && looksLikeFloorplan(allowed) {
+			return allowed
+		}
+	}
+	return ""
 }
 
 type mediaAcc struct {
@@ -379,7 +560,7 @@ func firstAllowedImageURL(raw string) string {
 
 func looksLikeFloorplan(raw string) bool {
 	lower := strings.ToLower(raw)
-	return strings.Contains(lower, "floorplan") || strings.Contains(lower, "floor-plan")
+	return strings.Contains(lower, "floorplan") || strings.Contains(lower, "floor-plan") || strings.Contains(lower, "floor plan")
 }
 
 func attr(n *html.Node, key string) string {

@@ -28,6 +28,20 @@ func Deterministic(items []models.ChecklistItem, rental models.Rental, missingCo
 	max := checklist.CategoryMax()
 	keys := checklist.CategoryKeys()
 	scoreCat := func(name string) float64 {
+		if name == "value" {
+			if rental.WeeklyRent == nil {
+				return round1(max[name] * 0.35)
+			}
+			earned := 0.2
+			rent := *rental.WeeklyRent
+			switch {
+			case rent <= 1000:
+				earned = 1
+			case rent <= 1200:
+				earned = 0.75
+			}
+			return round1(max[name] * earned)
+		}
 		list := keys[name]
 		if len(list) == 0 {
 			return 0
@@ -44,26 +58,11 @@ func Deterministic(items []models.ChecklistItem, rental models.Rental, missingCo
 				earned++
 			}
 		}
-		if name == "value" && rental.WeeklyRent != nil {
-			known = 1
-			rent := *rental.WeeklyRent
-			switch {
-			case rent <= 1000:
-				earned = 1
-			case rent <= 1200:
-				earned = 0.75
-			default:
-				earned = 0.2
-			}
-		}
 		if known == 0 {
 			return round1(max[name] * 0.35)
 		}
 		ratio := earned / known
 		coverage := known / float64(len(list))
-		if name == "value" {
-			coverage = 1
-		}
 		return round1(max[name] * ratio * (0.55 + 0.45*coverage))
 	}
 

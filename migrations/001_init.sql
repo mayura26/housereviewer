@@ -21,8 +21,11 @@ CREATE TABLE IF NOT EXISTS rentals (
   scrape_error TEXT,
   inspection_date TEXT,
   inspection_booked INTEGER NOT NULL DEFAULT 0,
+  inspection_status TEXT NOT NULL DEFAULT 'no',
   image_url TEXT,
   inspection_times TEXT,
+  floor_plan_url TEXT,
+  floor_plan_layout TEXT,
   notes TEXT,
   score REAL,
   score_provisional INTEGER NOT NULL DEFAULT 0,
@@ -106,6 +109,17 @@ CREATE TABLE IF NOT EXISTS chat_messages (
   content TEXT NOT NULL,
   created_at TEXT NOT NULL,
   FOREIGN KEY (thread_id) REFERENCES chat_threads(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS furniture_items (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  width_m REAL NOT NULL,
+  depth_m REAL NOT NULL,
+  builtin INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_checklist_rental ON checklist_items(rental_id);

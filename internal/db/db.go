@@ -89,14 +89,28 @@ func Migrate(db *sql.DB, sqlText string) error {
 	if err := EnsureInspectionBookedColumn(db); err != nil {
 		return err
 	}
+	if err := EnsureInspectionStatusColumn(db); err != nil {
+		return err
+	}
 	if err := EnsureListingMediaColumns(db); err != nil {
 		return err
 	}
-	return EnsureRankColumn(db)
+	if err := EnsureRankColumn(db); err != nil {
+		return err
+	}
+	return EnsureFloorPlanSchema(db)
 }
 
 func EnsureInspectionBookedColumn(db *sql.DB) error {
 	return ensureColumn(db, `ALTER TABLE rentals ADD COLUMN inspection_booked INTEGER NOT NULL DEFAULT 0`, "inspection_booked")
+}
+
+func EnsureInspectionStatusColumn(db *sql.DB) error {
+	if err := ensureColumn(db, `ALTER TABLE rentals ADD COLUMN inspection_status TEXT NOT NULL DEFAULT 'no'`, "inspection_status"); err != nil {
+		return err
+	}
+	_, err := db.Exec(`UPDATE rentals SET inspection_status = CASE WHEN inspection_booked = 1 THEN 'booked' ELSE 'no' END WHERE inspection_status IS NULL OR inspection_status = '' OR (inspection_status = 'no' AND inspection_booked = 1)`)
+	return err
 }
 
 func EnsureListingMediaColumns(db *sql.DB) error {
@@ -108,6 +122,29 @@ func EnsureListingMediaColumns(db *sql.DB) error {
 
 func EnsureRankColumn(db *sql.DB) error {
 	return ensureColumn(db, `ALTER TABLE rentals ADD COLUMN rank INTEGER`, "rank")
+}
+
+func EnsureFloorPlanSchema(db *sql.DB) error {
+	if err := ensureColumn(db, `ALTER TABLE rentals ADD COLUMN floor_plan_url TEXT`, "floor_plan_url"); err != nil {
+		return err
+	}
+	if err := ensureColumn(db, `ALTER TABLE rentals ADD COLUMN floor_plan_layout TEXT`, "floor_plan_layout"); err != nil {
+		return err
+	}
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS furniture_items (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  width_m REAL NOT NULL,
+  depth_m REAL NOT NULL,
+  builtin INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+)`)
+	if err != nil {
+		return fmt.Errorf("ensure furniture_items: %w", err)
+	}
+	return nil
 }
 
 func ensureColumn(db *sql.DB, stmt, name string) error {

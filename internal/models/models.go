@@ -6,44 +6,75 @@ const (
 	StatusPass    Status = "PASS"
 	StatusFail    Status = "FAIL"
 	StatusUnknown Status = "UNKNOWN"
+
+	InspectionStatusNo       = "no"
+	InspectionStatusBooked   = "booked"
+	InspectionStatusComplete = "complete"
 )
 
+func NormalizeInspectionStatus(value string) string {
+	switch value {
+	case InspectionStatusBooked, InspectionStatusComplete:
+		return value
+	default:
+		return InspectionStatusNo
+	}
+}
+
+func ValidInspectionStatus(value string) bool {
+	switch value {
+	case InspectionStatusNo, InspectionStatusBooked, InspectionStatusComplete:
+		return true
+	default:
+		return false
+	}
+}
+
+func InspectionStatusFromBooked(booked bool) string {
+	if booked {
+		return InspectionStatusBooked
+	}
+	return InspectionStatusNo
+}
+
 type Rental struct {
-	ID                 string   `json:"id"`
-	URL                string   `json:"url"`
-	Source             string   `json:"source"`
-	Address            string   `json:"address"`
-	Suburb             string   `json:"suburb"`
-	WeeklyRent         *float64 `json:"weeklyRent"`
-	Bedrooms           *float64 `json:"bedrooms"`
-	Bathrooms          *float64 `json:"bathrooms"`
-	Parking            *float64 `json:"parking"`
-	HasStudy           *bool    `json:"hasStudy"`
-	Furnished          string   `json:"furnished"`
-	Availability       string   `json:"availability"`
-	LeaseDuration      string   `json:"leaseDuration"`
-	FloorArea          *float64 `json:"floorArea"`
-	ListingTitle       string   `json:"listingTitle"`
-	ListingDescription string   `json:"listingDescription"`
-	ListingJSON        string   `json:"listingJson,omitempty"`
-	RawExtract         string   `json:"rawExtract,omitempty"`
-	ScrapeStatus       string   `json:"scrapeStatus"`
-	ScrapeError        string   `json:"scrapeError,omitempty"`
-	InspectionDate     string   `json:"inspectionDate"`
-	InspectionBooked   bool     `json:"inspectionBooked"`
-	ImageURL           string   `json:"imageUrl"`
-	InspectionTimes    []string `json:"inspectionTimes"`
-	Notes              string   `json:"notes"`
-	Score              *float64 `json:"score"`
-	ScoreProvisional   bool     `json:"scoreProvisional"`
-	UnmetCount         int      `json:"unmetCount"`
-	MissingCount       int      `json:"missingCount"`
-	Recommendation     string   `json:"recommendation"`
-	Strengths          string   `json:"strengths"`
-	Concerns           string   `json:"concerns"`
-	CreatedAt          string   `json:"createdAt"`
-	UpdatedAt          string   `json:"updatedAt"`
-	Rank               *int     `json:"rank"`
+	ID                 string          `json:"id"`
+	URL                string          `json:"url"`
+	Source             string          `json:"source"`
+	Address            string          `json:"address"`
+	Suburb             string          `json:"suburb"`
+	WeeklyRent         *float64        `json:"weeklyRent"`
+	Bedrooms           *float64        `json:"bedrooms"`
+	Bathrooms          *float64        `json:"bathrooms"`
+	Parking            *float64        `json:"parking"`
+	HasStudy           *bool           `json:"hasStudy"`
+	Furnished          string          `json:"furnished"`
+	Availability       string          `json:"availability"`
+	LeaseDuration      string          `json:"leaseDuration"`
+	FloorArea          *float64        `json:"floorArea"`
+	ListingTitle       string          `json:"listingTitle"`
+	ListingDescription string          `json:"listingDescription"`
+	ListingJSON        string          `json:"listingJson,omitempty"`
+	RawExtract         string          `json:"rawExtract,omitempty"`
+	ScrapeStatus       string          `json:"scrapeStatus"`
+	ScrapeError        string          `json:"scrapeError,omitempty"`
+	InspectionDate     string          `json:"inspectionDate"`
+	InspectionStatus   string          `json:"inspectionStatus"`
+	ImageURL           string          `json:"imageUrl"`
+	InspectionTimes    []string        `json:"inspectionTimes"`
+	FloorPlanURL       string          `json:"floorPlanUrl"`
+	FloorPlanLayout    FloorPlanLayout `json:"floorPlanLayout"`
+	Notes              string          `json:"notes"`
+	Score              *float64        `json:"score"`
+	ScoreProvisional   bool            `json:"scoreProvisional"`
+	UnmetCount         int             `json:"unmetCount"`
+	MissingCount       int             `json:"missingCount"`
+	Recommendation     string          `json:"recommendation"`
+	Strengths          string          `json:"strengths"`
+	Concerns           string          `json:"concerns"`
+	CreatedAt          string          `json:"createdAt"`
+	UpdatedAt          string          `json:"updatedAt"`
+	Rank               *int            `json:"rank"`
 }
 
 type ChecklistItem struct {
@@ -70,6 +101,7 @@ type Metric struct {
 	Ideal    string   `json:"ideal"`
 	Note     string   `json:"note"`
 	Kind     string   `json:"kind,omitempty"`
+	Section  string   `json:"section,omitempty"`
 	Options  []string `json:"options,omitempty"`
 }
 
@@ -148,4 +180,41 @@ type ListingFacts struct {
 	Features           []string `json:"features"`
 	ImageURL           string   `json:"imageUrl"`
 	InspectionTimes    []string `json:"inspectionTimes"`
+	FloorPlanURL       string   `json:"floorPlanUrl"`
+}
+
+type FurnitureItem struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	WidthM    float64 `json:"widthM"`
+	DepthM    float64 `json:"depthM"`
+	Builtin   bool    `json:"builtin"`
+	SortOrder int     `json:"sortOrder"`
+	CreatedAt string  `json:"createdAt"`
+	UpdatedAt string  `json:"updatedAt"`
+}
+
+type FloorPlanCalibration struct {
+	X1     float64 `json:"x1"`
+	Y1     float64 `json:"y1"`
+	X2     float64 `json:"x2"`
+	Y2     float64 `json:"y2"`
+	Metres float64 `json:"metres"`
+}
+
+type FloorPlanPlacement struct {
+	ID          string  `json:"id"`
+	FurnitureID string  `json:"furnitureId"`
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	Rotation    int     `json:"rotation"`
+}
+
+type FloorPlanLayout struct {
+	Calibration *FloorPlanCalibration `json:"calibration"`
+	Placements  []FloorPlanPlacement  `json:"placements"`
+}
+
+func EmptyFloorPlanLayout() FloorPlanLayout {
+	return FloorPlanLayout{Placements: []FloorPlanPlacement{}}
 }

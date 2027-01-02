@@ -1,0 +1,44 @@
+{
+  "445812576": {
+    "address": "183/3-5 Queen Street, Rosebery",
+    "source": "historical",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/5cb4c79d877ec7916b341969fefbd228265445192c1ce9284c27f90d43eae81c/floorplan1.jpg"
+  },
+  "433597962": {
+    "address": "930/20 Gadigal Ave, Zetland",
+    "source": "current",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/cee825725005f65b385f6549ca38d55213e55909f39bcbe8b8e9a7669a3fe41d/image.jpg"
+  },
+  "445432896": {
+    "address": "3C/14 Defries Avenue, Zetland",
+    "source": "current",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/6c776cf3abfdeb777e63dbc680479a03bafcc899be8fd51ea0d984f616531ec3/image.jpg"
+  },
+  "445803924": {
+    "address": "112/19 Grandstand Parade, Zetland",
+    "source": "current",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/5c048f0e8abb831864a6e5a493f181e6e3071000fecda9b0c6d82510e7ee75bb/image.jpg"
+  },
+  "445502188": {
+    "address": "179/629 Gardeners Road, Mascot",
+    "source": "current",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/2b34424500bb22f7841b843e091193d490571c3b3598d7f9b85185ab74ad0a4c/image.jpg"
+  },
+  "445781256": {
+    "address": "201/279 Gardeners Road, Eastlakes",
+    "source": "current",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/e955e732a424da08a731db7c2885bd6d48b78178d78c83e65e76ffaa1e6b4b8e/image.jpg"
+  },
+  "443652860": {
+    "address": "1020/2 Lachlan Street, Waterloo",
+    "source": "current",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/11f4f13472839a0001e254f3e3bd807b2a4460b0fbc3086176035731ada14271/image.jpg"
+  },
+  "history": {
+    "445717284": "https://www.realestate.com.au/property/unit-4-3-hill-st-marrickville-nsw-2204/",
+    "445566848": "https://www.realestate.com.au/property/unit-117-54-rosebery-ave-rosebery-nsw-2018/",
+    "445642048": "https://www.realestate.com.au/property/unit-226-349-george-st-waterloo-nsw-2017/",
+    "445406388": "https://www.realestate.com.au/property/unit-204-762-768-elizabeth-st-waterloo-nsw-2017/",
+    "445438796": "https://www.realestate.com.au/property/unit-1011-8-kingsborough-way-zetland-nsw-2017/"
+  }
+}

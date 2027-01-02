@@ -63,6 +63,9 @@ func testServer(t *testing.T) *Server {
 	if err := st.RefreshChecklistDefs(); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.SeedFurniture(); err != nil {
+		t.Fatal(err)
+	}
 	return &Server{
 		Store:       st,
 		Auth:        auth.New("pw", "secret"),
@@ -151,7 +154,7 @@ Secure parking`,
 	}
 }
 
-func TestPatchInspectionBooked(t *testing.T) {
+func TestPatchInspectionStatus(t *testing.T) {
 	srv := testServer(t)
 	login := httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewBufferString(`{"password":"pw"}`))
 	login.Header.Set("Content-Type", "application/json")
@@ -178,17 +181,17 @@ func TestPatchInspectionBooked(t *testing.T) {
 	var created struct {
 		Rental struct {
 			ID               string `json:"id"`
-			InspectionBooked bool   `json:"inspectionBooked"`
+			InspectionStatus string `json:"inspectionStatus"`
 		} `json:"rental"`
 	}
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.Rental.InspectionBooked {
-		t.Fatal("expected new rental to start with inspectionBooked false")
+	if created.Rental.InspectionStatus != "no" {
+		t.Fatalf("expected new rental to start with inspectionStatus no, got %q", created.Rental.InspectionStatus)
 	}
 
-	patchReq := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID, bytes.NewBufferString(`{"inspectionBooked":true}`))
+	patchReq := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID, bytes.NewBufferString(`{"inspectionStatus":"complete"}`))
 	patchReq.Header.Set("Content-Type", "application/json")
 	patchReq.AddCookie(cookie)
 	patchRec := httptest.NewRecorder()
@@ -198,14 +201,14 @@ func TestPatchInspectionBooked(t *testing.T) {
 	}
 	var patched struct {
 		Rental struct {
-			InspectionBooked bool `json:"inspectionBooked"`
+			InspectionStatus string `json:"inspectionStatus"`
 		} `json:"rental"`
 	}
 	if err := json.Unmarshal(patchRec.Body.Bytes(), &patched); err != nil {
 		t.Fatal(err)
 	}
-	if !patched.Rental.InspectionBooked {
-		t.Fatal("expected patched detail to have inspectionBooked true")
+	if patched.Rental.InspectionStatus != "complete" {
+		t.Fatalf("expected patched detail to have inspectionStatus complete, got %q", patched.Rental.InspectionStatus)
 	}
 
 	listReq := httptest.NewRequest(http.MethodGet, "/api/rentals", nil)
@@ -217,13 +220,13 @@ func TestPatchInspectionBooked(t *testing.T) {
 	}
 	var listed []struct {
 		ID               string `json:"id"`
-		InspectionBooked bool   `json:"inspectionBooked"`
+		InspectionStatus string `json:"inspectionStatus"`
 	}
 	if err := json.Unmarshal(listRec.Body.Bytes(), &listed); err != nil {
 		t.Fatal(err)
 	}
-	if len(listed) != 1 || !listed[0].InspectionBooked {
-		t.Fatalf("expected listed rental to keep inspectionBooked true, got %#v", listed)
+	if len(listed) != 1 || listed[0].InspectionStatus != "complete" {
+		t.Fatalf("expected listed rental to keep inspectionStatus complete, got %#v", listed)
 	}
 
 	detailReq := httptest.NewRequest(http.MethodGet, "/api/rentals/"+created.Rental.ID, nil)
@@ -235,14 +238,14 @@ func TestPatchInspectionBooked(t *testing.T) {
 	}
 	var detail struct {
 		Rental struct {
-			InspectionBooked bool `json:"inspectionBooked"`
+			InspectionStatus string `json:"inspectionStatus"`
 		} `json:"rental"`
 	}
 	if err := json.Unmarshal(detailRec.Body.Bytes(), &detail); err != nil {
 		t.Fatal(err)
 	}
-	if !detail.Rental.InspectionBooked {
-		t.Fatal("expected detail to keep inspectionBooked true")
+	if detail.Rental.InspectionStatus != "complete" {
+		t.Fatalf("expected detail to keep inspectionStatus complete, got %q", detail.Rental.InspectionStatus)
 	}
 }
 
@@ -637,7 +640,7 @@ func TestPatchDossierSavesInspectionFieldsTogether(t *testing.T) {
 		"items":[{"key":"bathtub","status":"PASS","source":"inspection"}],
 		"notes":"North facing balcony",
 		"inspectionDate":"2027-01-04",
-		"inspectionBooked":true
+		"inspectionStatus":"booked"
 	}`
 	req := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID+"/dossier", bytes.NewBufferString(payload))
 	req.Header.Set("Content-Type", "application/json")
@@ -651,7 +654,7 @@ func TestPatchDossierSavesInspectionFieldsTogether(t *testing.T) {
 		Rental struct {
 			Notes            string `json:"notes"`
 			InspectionDate   string `json:"inspectionDate"`
-			InspectionBooked bool   `json:"inspectionBooked"`
+			InspectionStatus string `json:"inspectionStatus"`
 			MissingCount     int    `json:"missingCount"`
 		} `json:"rental"`
 		Metrics []struct {
@@ -666,7 +669,7 @@ func TestPatchDossierSavesInspectionFieldsTogether(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
 		t.Fatal(err)
 	}
-	if detail.Rental.Notes != "North facing balcony" || detail.Rental.InspectionDate != "2027-01-04" || !detail.Rental.InspectionBooked {
+	if detail.Rental.Notes != "North facing balcony" || detail.Rental.InspectionDate != "2027-01-04" || detail.Rental.InspectionStatus != "booked" {
 		t.Fatalf("expected inspection fields to save, got %#v", detail.Rental)
 	}
 	foundMetric := false
@@ -1036,6 +1039,14 @@ func TestRentalRankingShuffleClearAndOrder(t *testing.T) {
 	assertRank(t, rankOf(listed, a), 1)
 	assertRank(t, rankOf(listed, b), 2)
 
+	missing := httptest.NewRequest(http.MethodDelete, "/api/rentals/"+c, nil)
+	missing.AddCookie(cookie)
+	missingRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(missingRec, missing)
+	if missingRec.Code != http.StatusNotFound {
+		t.Fatalf("expected missing delete 404, got %d %s", missingRec.Code, missingRec.Body.String())
+	}
+
 	notes := patchSessionRank(t, srv, cookie, a, `{"notes":"still first"}`)
 	if notes.Code != http.StatusOK {
 		t.Fatalf("notes patch failed: %d %s", notes.Code, notes.Body.String())
@@ -1361,5 +1372,141 @@ func TestIngestAmenityFacts(t *testing.T) {
 	}
 	if got["washer"] != "PASS" || got["dryer"] != "FAIL" || got["dishwasher"] != "PASS" || got["pool"] != "PASS" {
 		t.Fatalf("amenity checklist = %#v", got)
+	}
+}
+
+func TestIngestFloorPlanURL(t *testing.T) {
+	srv := ingestServer(t)
+	payload := `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"address":"930/20 Gadigal Ave, Zetland, NSW 2017",
+		"floorPlanUrl":"https://i2.au.reastatic.net/800x600/floorplan-aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+		"listingText":"930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\n2 bedrooms\n2 bathrooms"
+	}`
+	req := ingestRequest(http.MethodPost, "/api/ingest/rentals", payload)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		Detail struct {
+			Rental struct {
+				ID           string `json:"id"`
+				FloorPlanURL string `json:"floorPlanUrl"`
+			} `json:"rental"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Detail.Rental.FloorPlanURL == "" {
+		t.Fatal("expected floorPlanUrl to be stored")
+	}
+
+	update := `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"weeklyRent":1180
+	}`
+	req = ingestRequest(http.MethodPost, "/api/ingest/rentals", update)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upsert failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var updated struct {
+		Detail struct {
+			Rental struct {
+				FloorPlanURL string `json:"floorPlanUrl"`
+			} `json:"rental"`
+		} `json:"detail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Detail.Rental.FloorPlanURL != created.Detail.Rental.FloorPlanURL {
+		t.Fatal("expected omitted floorPlanUrl to be preserved")
+	}
+
+	bad := `{
+		"url":"https://www.realestate.com.au/property-apartment-nsw-zetland-433597962",
+		"floorPlanUrl":"https://example.com/floorplan.jpg"
+	}`
+	req = ingestRequest(http.MethodPost, "/api/ingest/rentals", bad)
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected invalid floorPlanUrl 400, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSessionFloorPlanAndFurniture(t *testing.T) {
+	srv := testServer(t)
+	cookie := loginCookie(t, srv)
+	id := createSessionRental(t, srv, cookie, "https://www.realestate.com.au/property-apartment-nsw-zetland-88", "Floor plan apartment")
+
+	listReq := httptest.NewRequest(http.MethodGet, "/api/furniture", nil)
+	listReq.AddCookie(cookie)
+	listRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(listRec, listReq)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("furniture list failed: %d %s", listRec.Code, listRec.Body.String())
+	}
+	var furniture []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(listRec.Body.Bytes(), &furniture); err != nil {
+		t.Fatal(err)
+	}
+	if len(furniture) < 6 {
+		t.Fatalf("expected seeded furniture, got %#v", furniture)
+	}
+
+	createFurniture := httptest.NewRequest(http.MethodPost, "/api/furniture", bytes.NewBufferString(`{"name":"Sofa","widthM":2.1,"depthM":0.9}`))
+	createFurniture.Header.Set("Content-Type", "application/json")
+	createFurniture.AddCookie(cookie)
+	createFurnitureRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(createFurnitureRec, createFurniture)
+	if createFurnitureRec.Code != http.StatusCreated {
+		t.Fatalf("create furniture failed: %d %s", createFurnitureRec.Code, createFurnitureRec.Body.String())
+	}
+
+	body := `{
+		"floorPlanUrl":"https://i2.au.reastatic.net/800x600/floorplan-abc/image.jpg",
+		"floorPlanLayout":{
+			"calibration":{"x1":0.1,"y1":0.2,"x2":0.4,"y2":0.2,"metres":3.4},
+			"placements":[{"id":"place-1","furnitureId":"queen-bed","x":0.33,"y":0.51,"rotation":90}]
+		}
+	}`
+	req := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+id+"/floorplan", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save floor plan failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var detail struct {
+		Rental struct {
+			FloorPlanURL    string `json:"floorPlanUrl"`
+			FloorPlanLayout struct {
+				Calibration *struct {
+					Metres float64 `json:"metres"`
+				} `json:"calibration"`
+				Placements []struct {
+					FurnitureID string `json:"furnitureId"`
+				} `json:"placements"`
+			} `json:"floorPlanLayout"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	if detail.Rental.FloorPlanURL == "" || detail.Rental.FloorPlanLayout.Calibration == nil || detail.Rental.FloorPlanLayout.Calibration.Metres != 3.4 {
+		t.Fatalf("expected saved floor plan, got %#v", detail.Rental)
+	}
+	if len(detail.Rental.FloorPlanLayout.Placements) != 1 || detail.Rental.FloorPlanLayout.Placements[0].FurnitureID != "queen-bed" {
+		t.Fatalf("expected queen bed placement, got %#v", detail.Rental.FloorPlanLayout.Placements)
 	}
 }

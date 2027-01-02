@@ -18,7 +18,7 @@ type Store struct {
 	DB *sql.DB
 }
 
-const rentalColumns = `id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, inspection_booked, image_url, inspection_times, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at, rank`
+const rentalColumns = `id, url, source, address, suburb, weekly_rent, bedrooms, bathrooms, parking, has_study, furnished, availability, lease_duration, floor_area, listing_title, listing_description, listing_json, raw_extract, scrape_status, scrape_error, inspection_date, inspection_booked, inspection_status, image_url, inspection_times, floor_plan_url, floor_plan_layout, notes, score, score_provisional, unmet_count, missing_count, recommendation, strengths, concerns, created_at, updated_at, rank`
 
 var ErrInvalidRank = errors.New("rank must be at least 1")
 
@@ -112,13 +112,15 @@ func (s *Store) CreateRentalShell(url, source string) (models.Rental, error) {
 	id := ids.New()
 	ts := now()
 	r := models.Rental{
-		ID:              id,
-		URL:             url,
-		Source:          source,
-		ScrapeStatus:    "pending",
-		InspectionTimes: []string{},
-		CreatedAt:       ts,
-		UpdatedAt:       ts,
+		ID:               id,
+		URL:              url,
+		Source:           source,
+		ScrapeStatus:     "pending",
+		InspectionStatus: models.InspectionStatusNo,
+		InspectionTimes:  []string{},
+		FloorPlanLayout:  models.EmptyFloorPlanLayout(),
+		CreatedAt:        ts,
+		UpdatedAt:        ts,
 	}
 	_, err := s.DB.Exec(`INSERT INTO rentals (id, url, source, scrape_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		r.ID, r.URL, r.Source, r.ScrapeStatus, r.CreatedAt, r.UpdatedAt)
@@ -159,8 +161,9 @@ func (s *Store) seedMetrics(rentalID string) error {
 func (s *Store) SaveRental(r models.Rental) error {
 	r.UpdatedAt = now()
 	times, _ := json.Marshal(normalizeInspectionTimes(r.InspectionTimes))
-	_, err := s.DB.Exec(`UPDATE rentals SET url=?, source=?, address=?, suburb=?, weekly_rent=?, bedrooms=?, bathrooms=?, parking=?, has_study=?, furnished=?, availability=?, lease_duration=?, floor_area=?, listing_title=?, listing_description=?, listing_json=?, raw_extract=?, scrape_status=?, scrape_error=?, inspection_date=?, inspection_booked=?, image_url=?, inspection_times=?, notes=?, score=?, score_provisional=?, unmet_count=?, missing_count=?, recommendation=?, strengths=?, concerns=?, updated_at=? WHERE id=?`,
-		r.URL, r.Source, r.Address, r.Suburb, r.WeeklyRent, r.Bedrooms, r.Bathrooms, r.Parking, boolPtrInt(r.HasStudy), r.Furnished, r.Availability, r.LeaseDuration, r.FloorArea, r.ListingTitle, r.ListingDescription, r.ListingJSON, r.RawExtract, r.ScrapeStatus, r.ScrapeError, r.InspectionDate, boolInt(r.InspectionBooked), r.ImageURL, string(times), r.Notes, r.Score, boolInt(r.ScoreProvisional), r.UnmetCount, r.MissingCount, r.Recommendation, r.Strengths, r.Concerns, r.UpdatedAt, r.ID)
+	status := models.NormalizeInspectionStatus(r.InspectionStatus)
+	_, err := s.DB.Exec(`UPDATE rentals SET url=?, source=?, address=?, suburb=?, weekly_rent=?, bedrooms=?, bathrooms=?, parking=?, has_study=?, furnished=?, availability=?, lease_duration=?, floor_area=?, listing_title=?, listing_description=?, listing_json=?, raw_extract=?, scrape_status=?, scrape_error=?, inspection_date=?, inspection_booked=?, inspection_status=?, image_url=?, inspection_times=?, floor_plan_url=?, notes=?, score=?, score_provisional=?, unmet_count=?, missing_count=?, recommendation=?, strengths=?, concerns=?, updated_at=? WHERE id=?`,
+		r.URL, r.Source, r.Address, r.Suburb, r.WeeklyRent, r.Bedrooms, r.Bathrooms, r.Parking, boolPtrInt(r.HasStudy), r.Furnished, r.Availability, r.LeaseDuration, r.FloorArea, r.ListingTitle, r.ListingDescription, r.ListingJSON, r.RawExtract, r.ScrapeStatus, r.ScrapeError, r.InspectionDate, boolInt(status != models.InspectionStatusNo), status, r.ImageURL, string(times), r.FloorPlanURL, r.Notes, r.Score, boolInt(r.ScoreProvisional), r.UnmetCount, r.MissingCount, r.Recommendation, r.Strengths, r.Concerns, r.UpdatedAt, r.ID)
 	return err
 }
 
@@ -235,6 +238,7 @@ func attachMetricDef(m models.Metric) models.Metric {
 	m.Unit = def.Unit
 	m.Ideal = def.Ideal
 	m.Kind = def.Kind
+	m.Section = def.Section
 	if len(def.Options) > 0 {
 		m.Options = append([]string{}, def.Options...)
 	}
@@ -269,9 +273,12 @@ func (s *Store) RefreshMetricDefs() error {
 	for _, item := range items {
 		def, ok := checklist.MetricByKey(item.key)
 		if !ok {
+			if _, err := s.DB.Exec(`DELETE FROM metrics WHERE id=?`, item.id); err != nil {
+				return err
+			}
 			continue
 		}
-		value := item.value
+		value := checklist.NormalizeMetricValue(item.key, item.value)
 		if !checklist.ValidMetricValue(def, value) {
 			value = ""
 		}
@@ -279,6 +286,15 @@ func (s *Store) RefreshMetricDefs() error {
 			continue
 		}
 		if _, err := s.DB.Exec(`UPDATE metrics SET label=?, unit=?, ideal=?, value=? WHERE id=?`, def.Label, def.Unit, def.Ideal, value, item.id); err != nil {
+			return err
+		}
+	}
+	rentals, err := s.ListRentals()
+	if err != nil {
+		return err
+	}
+	for _, rental := range rentals {
+		if err := s.EnsureMetrics(rental.ID); err != nil {
 			return err
 		}
 	}
@@ -291,11 +307,14 @@ func (s *Store) RefreshChecklistDefs() error {
 		return err
 	}
 	for _, rental := range rentals {
-		added, err := s.refreshChecklistForRental(rental.ID)
+		changed, err := s.refreshChecklistForRental(rental.ID)
 		if err != nil {
 			return err
 		}
-		if added {
+		if err := s.EnsureMetrics(rental.ID); err != nil {
+			return err
+		}
+		if changed {
 			if err := s.RecomputeFlags(rental.ID); err != nil {
 				return err
 			}
@@ -309,38 +328,123 @@ func (s *Store) EnsureChecklist(rentalID string) error {
 	return err
 }
 
-func (s *Store) refreshChecklistForRental(rentalID string) (bool, error) {
-	rows, err := s.DB.Query(`SELECT item_key FROM checklist_items WHERE rental_id = ?`, rentalID)
+func (s *Store) EnsureMetrics(rentalID string) error {
+	rows, err := s.DB.Query(`SELECT metric_key FROM metrics WHERE rental_id = ?`, rentalID)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer rows.Close()
 	have := map[string]bool{}
 	for rows.Next() {
 		var key string
 		if err := rows.Scan(&key); err != nil {
-			return false, err
+			return err
 		}
 		have[key] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	wanted := checklist.MetricKeys()
+	for _, def := range checklist.Metrics() {
+		if have[def.Key] {
+			continue
+		}
+		if _, err := s.DB.Exec(`INSERT INTO metrics (id, rental_id, metric_key, label, value, unit, ideal, note) VALUES (?, ?, ?, ?, '', ?, ?, '')`,
+			ids.New(), rentalID, def.Key, def.Label, def.Unit, def.Ideal); err != nil {
+			return err
+		}
+	}
+	for key := range have {
+		if wanted[key] {
+			continue
+		}
+		if _, err := s.DB.Exec(`DELETE FROM metrics WHERE rental_id=? AND metric_key=?`, rentalID, key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type storedChecklistDef struct {
+	section        string
+	label          string
+	essential      bool
+	inspectionOnly bool
+	sortOrder      int
+}
+
+func (s *Store) refreshChecklistForRental(rentalID string) (bool, error) {
+	rows, err := s.DB.Query(`SELECT item_key, section, label, essential, inspection_only, sort_order FROM checklist_items WHERE rental_id = ?`, rentalID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	have := map[string]storedChecklistDef{}
+	for rows.Next() {
+		var key string
+		var item storedChecklistDef
+		var essential, inspection int
+		if err := rows.Scan(&key, &item.section, &item.label, &essential, &inspection, &item.sortOrder); err != nil {
+			return false, err
+		}
+		item.essential = essential == 1
+		item.inspectionOnly = inspection == 1
+		have[key] = item
 	}
 	if err := rows.Err(); err != nil {
 		return false, err
 	}
 	added := false
-	for i, def := range checklist.Items() {
-		if have[def.Key] {
+	needsSync := false
+	wanted := checklist.ItemKeys()
+	for key := range have {
+		if wanted[key] {
 			continue
 		}
-		if _, err := s.DB.Exec(`INSERT INTO checklist_items (id, rental_id, section, item_key, label, essential, inspection_only, status, source, note, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, 'UNKNOWN', 'listing', '', ?)`,
-			ids.New(), rentalID, def.Section, def.Key, def.Label, boolInt(def.Essential), boolInt(def.InspectionOnly), i); err != nil {
+		if _, err := s.DB.Exec(`DELETE FROM checklist_items WHERE rental_id=? AND item_key=?`, rentalID, key); err != nil {
 			return false, err
 		}
 		added = true
 	}
-	if added {
+	for i, def := range checklist.Items() {
+		current, ok := have[def.Key]
+		if !ok {
+			if _, err := s.DB.Exec(`INSERT INTO checklist_items (id, rental_id, section, item_key, label, essential, inspection_only, status, source, note, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, 'UNKNOWN', 'listing', '', ?)`,
+				ids.New(), rentalID, def.Section, def.Key, def.Label, boolInt(def.Essential), boolInt(def.InspectionOnly), i); err != nil {
+				return false, err
+			}
+			added = true
+			continue
+		}
+		if current.section != def.Section || current.label != def.Label || current.essential != def.Essential || current.inspectionOnly != def.InspectionOnly || current.sortOrder != i {
+			needsSync = true
+		}
+	}
+	if needsSync {
 		var b strings.Builder
-		args := make([]any, 0, len(checklist.Items())*2+1)
-		b.WriteString(`UPDATE checklist_items SET sort_order = CASE item_key`)
+		args := make([]any, 0, len(checklist.Items())*10+1)
+		b.WriteString(`UPDATE checklist_items SET section = CASE item_key`)
+		for _, def := range checklist.Items() {
+			b.WriteString(` WHEN ? THEN ?`)
+			args = append(args, def.Key, def.Section)
+		}
+		b.WriteString(` ELSE section END, label = CASE item_key`)
+		for _, def := range checklist.Items() {
+			b.WriteString(` WHEN ? THEN ?`)
+			args = append(args, def.Key, def.Label)
+		}
+		b.WriteString(` ELSE label END, essential = CASE item_key`)
+		for _, def := range checklist.Items() {
+			b.WriteString(` WHEN ? THEN ?`)
+			args = append(args, def.Key, boolInt(def.Essential))
+		}
+		b.WriteString(` ELSE essential END, inspection_only = CASE item_key`)
+		for _, def := range checklist.Items() {
+			b.WriteString(` WHEN ? THEN ?`)
+			args = append(args, def.Key, boolInt(def.InspectionOnly))
+		}
+		b.WriteString(` ELSE inspection_only END, sort_order = CASE item_key`)
 		for i, def := range checklist.Items() {
 			b.WriteString(` WHEN ? THEN ?`)
 			args = append(args, def.Key, i)
@@ -403,7 +507,7 @@ func (s *Store) SaveMetrics(rentalID string, updates []models.Metric) error {
 	return s.RecomputeFlags(rentalID)
 }
 
-func (s *Store) SaveDossier(rentalID string, metrics []models.Metric, items []models.ChecklistItem, notes, inspectionDate *string, inspectionBooked *bool) error {
+func (s *Store) SaveDossier(rentalID string, metrics []models.Metric, items []models.ChecklistItem, notes, inspectionDate, inspectionStatus *string) error {
 	if _, err := s.GetRental(rentalID); err != nil {
 		return err
 	}
@@ -413,14 +517,17 @@ func (s *Store) SaveDossier(rentalID string, metrics []models.Metric, items []mo
 	if err := validateChecklistUpdates(items); err != nil {
 		return err
 	}
+	if inspectionStatus != nil && !models.ValidInspectionStatus(*inspectionStatus) {
+		return fmt.Errorf("inspection status must be no, booked, or complete")
+	}
 	if err := s.updateMetricRows(rentalID, metrics); err != nil {
 		return err
 	}
 	if err := s.updateChecklistRows(rentalID, items); err != nil {
 		return err
 	}
-	if notes != nil || inspectionDate != nil || inspectionBooked != nil {
-		if err := s.saveInspectionFields(rentalID, notes, inspectionDate, inspectionBooked); err != nil {
+	if notes != nil || inspectionDate != nil || inspectionStatus != nil {
+		if err := s.saveInspectionFields(rentalID, notes, inspectionDate, inspectionStatus); err != nil {
 			return err
 		}
 	}
@@ -551,7 +658,7 @@ func (s *Store) updateMetricRows(rentalID string, updates []models.Metric) error
 	return err
 }
 
-func (s *Store) saveInspectionFields(rentalID string, notes, inspectionDate *string, inspectionBooked *bool) error {
+func (s *Store) saveInspectionFields(rentalID string, notes, inspectionDate, inspectionStatus *string) error {
 	rental, err := s.GetRental(rentalID)
 	if err != nil {
 		return err
@@ -562,11 +669,12 @@ func (s *Store) saveInspectionFields(rentalID string, notes, inspectionDate *str
 	if inspectionDate != nil {
 		rental.InspectionDate = *inspectionDate
 	}
-	if inspectionBooked != nil {
-		rental.InspectionBooked = *inspectionBooked
+	if inspectionStatus != nil {
+		rental.InspectionStatus = models.NormalizeInspectionStatus(*inspectionStatus)
 	}
-	_, err = s.DB.Exec(`UPDATE rentals SET notes=?, inspection_date=?, inspection_booked=?, updated_at=? WHERE id=?`,
-		rental.Notes, rental.InspectionDate, boolInt(rental.InspectionBooked), now(), rentalID)
+	status := models.NormalizeInspectionStatus(rental.InspectionStatus)
+	_, err = s.DB.Exec(`UPDATE rentals SET notes=?, inspection_date=?, inspection_booked=?, inspection_status=?, updated_at=? WHERE id=?`,
+		rental.Notes, rental.InspectionDate, boolInt(status != models.InspectionStatusNo), status, now(), rentalID)
 	return err
 }
 
@@ -700,8 +808,16 @@ func (s *Store) DeleteRental(id string) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM rentals WHERE id = ?`, id); err != nil {
+	res, err := tx.Exec(`DELETE FROM rentals WHERE id = ?`, id)
+	if err != nil {
 		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return sql.ErrNoRows
 	}
 	if err := compactRanksTx(tx); err != nil {
 		return err
@@ -816,8 +932,8 @@ func scanRental(row scanner) (models.Rental, error) {
 	var hasStudy sql.NullInt64
 	var provisional, inspectionBooked int
 	var rank sql.NullInt64
-	var address, suburb, furnished, availability, lease, title, desc, listingJSON, raw, scrapeErr, inspection, imageURL, inspectionTimes, notes, rec, strengths, concerns sql.NullString
-	err := row.Scan(&r.ID, &r.URL, &r.Source, &address, &suburb, &r.WeeklyRent, &r.Bedrooms, &r.Bathrooms, &r.Parking, &hasStudy, &furnished, &availability, &lease, &r.FloorArea, &title, &desc, &listingJSON, &raw, &r.ScrapeStatus, &scrapeErr, &inspection, &inspectionBooked, &imageURL, &inspectionTimes, &notes, &r.Score, &provisional, &r.UnmetCount, &r.MissingCount, &rec, &strengths, &concerns, &r.CreatedAt, &r.UpdatedAt, &rank)
+	var address, suburb, furnished, availability, lease, title, desc, listingJSON, raw, scrapeErr, inspection, inspectionStatus, imageURL, inspectionTimes, floorPlanURL, floorPlanLayout, notes, rec, strengths, concerns sql.NullString
+	err := row.Scan(&r.ID, &r.URL, &r.Source, &address, &suburb, &r.WeeklyRent, &r.Bedrooms, &r.Bathrooms, &r.Parking, &hasStudy, &furnished, &availability, &lease, &r.FloorArea, &title, &desc, &listingJSON, &raw, &r.ScrapeStatus, &scrapeErr, &inspection, &inspectionBooked, &inspectionStatus, &imageURL, &inspectionTimes, &floorPlanURL, &floorPlanLayout, &notes, &r.Score, &provisional, &r.UnmetCount, &r.MissingCount, &rec, &strengths, &concerns, &r.CreatedAt, &r.UpdatedAt, &rank)
 	if err != nil {
 		return r, err
 	}
@@ -836,9 +952,14 @@ func scanRental(row scanner) (models.Rental, error) {
 	r.RawExtract = raw.String
 	r.ScrapeError = scrapeErr.String
 	r.InspectionDate = inspection.String
-	r.InspectionBooked = inspectionBooked == 1
+	r.InspectionStatus = models.NormalizeInspectionStatus(inspectionStatus.String)
+	if r.InspectionStatus == models.InspectionStatusNo && inspectionBooked == 1 {
+		r.InspectionStatus = models.InspectionStatusBooked
+	}
 	r.ImageURL = imageURL.String
 	r.InspectionTimes = decodeInspectionTimes(inspectionTimes.String)
+	r.FloorPlanURL = floorPlanURL.String
+	r.FloorPlanLayout = decodeFloorPlanLayout(floorPlanLayout.String)
 	r.Notes = notes.String
 	r.Recommendation = rec.String
 	r.Strengths = strengths.String

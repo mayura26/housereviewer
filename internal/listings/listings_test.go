@@ -168,6 +168,43 @@ func TestExtractInspectionTimesFromText(t *testing.T) {
 	}
 }
 
+func TestExtractFloorPlanDoesNotStealHeroPhoto(t *testing.T) {
+	html := `<html><head>
+<meta property="og:image" content="https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg">
+</head><body>
+<img src="https://i2.au.reastatic.net/800x600/floorplan-aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg" alt="Floorplan">
+<script>window.ArgonautExchange={"listing":{"media":{"floorplans":[{"templatedUrl":"https://i2.au.reastatic.net/{size}/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/floorplan.jpg"}]}}};</script>
+</body></html>`
+	imageURL, _ := ExtractMedia(html, HTMLToText(html))
+	if imageURL != "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg" {
+		t.Fatalf("hero image: %q", imageURL)
+	}
+	floorPlan := ExtractFloorPlan(html, HTMLToText(html))
+	if floorPlan == "" || !looksLikeFloorplan(floorPlan) {
+		t.Fatalf("expected floor plan url, got %q", floorPlan)
+	}
+	facts := EnrichFacts(models.ListingFacts{}, html, HTMLToText(html))
+	if facts.ImageURL != imageURL {
+		t.Fatalf("enriched image: %q", facts.ImageURL)
+	}
+	if facts.FloorPlanURL == "" {
+		t.Fatal("expected enriched floor plan")
+	}
+}
+
+func TestExtractFloorPlanFromDomainJSON(t *testing.T) {
+	html := `<html><body>
+<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"componentProps":{"listing":{"images":["https://rimh2.domainstatic.com.au/abc/2018799963_1.jpg"],"floorPlans":["https://rimh2.domainstatic.com.au/abc/floorplan-2018799963.jpg"]}}}}}</script>
+</body></html>`
+	if got := ExtractFloorPlan(html, HTMLToText(html)); got != "https://rimh2.domainstatic.com.au/abc/floorplan-2018799963.jpg" {
+		t.Fatalf("domain floor plan: %q", got)
+	}
+	imageURL, _ := ExtractMedia(html, HTMLToText(html))
+	if imageURL != "https://rimh2.domainstatic.com.au/abc/2018799963_1.jpg" {
+		t.Fatalf("domain hero image: %q", imageURL)
+	}
+}
+
 func TestEnrichFactsKeepsExplicitMedia(t *testing.T) {
 	facts := models.ListingFacts{
 		ImageURL:        "https://i2.au.reastatic.net/800x600/explicit/image.jpg",

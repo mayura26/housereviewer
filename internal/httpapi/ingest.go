@@ -58,6 +58,7 @@ type ingestUpsertRequest struct {
 	Notes              *string         `json:"notes"`
 	InspectionDate     *string         `json:"inspectionDate"`
 	ImageURL           string          `json:"imageUrl"`
+	FloorPlanURL       string          `json:"floorPlanUrl"`
 	InspectionTimes    []string        `json:"inspectionTimes"`
 	Rank               json.RawMessage `json:"rank"`
 }
@@ -80,8 +81,9 @@ type ingestRentalSummary struct {
 	ListingTitle     string   `json:"listingTitle"`
 	ScrapeStatus     string   `json:"scrapeStatus"`
 	InspectionDate   string   `json:"inspectionDate"`
-	InspectionBooked bool     `json:"inspectionBooked"`
+	InspectionStatus string   `json:"inspectionStatus"`
 	ImageURL         string   `json:"imageUrl"`
+	FloorPlanURL     string   `json:"floorPlanUrl"`
 	InspectionTimes  []string `json:"inspectionTimes"`
 	Notes            string   `json:"notes"`
 	Score            *float64 `json:"score"`
@@ -176,6 +178,21 @@ func (s *Server) ingestGetRental(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.PathValue("id"))
 	if id == "" || len(id) > ingestMaxID {
 		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	}
+	if _, err := s.Store.GetRental(id); err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	} else if err != nil {
+		s.ingestInternalError(w, err)
+		return
+	}
+	if err := s.Store.EnsureChecklist(id); err != nil {
+		s.ingestInternalError(w, err)
+		return
+	}
+	if err := s.Store.EnsureMetrics(id); err != nil {
+		s.ingestInternalError(w, err)
 		return
 	}
 	detail, err := s.Store.GetDetail(id)
@@ -291,7 +308,11 @@ func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ing
 			rental.ScrapeStatus = "blocked"
 			rental.ScrapeError = "listing page could not be read automatically"
 			rental.RawExtract = fetched.Text
+			keptFloorPlan := rental.FloorPlanURL
 			apply.FactsToRental(&rental, facts)
+			if rental.FloorPlanURL == "" {
+				rental.FloorPlanURL = keptFloorPlan
+			}
 			if err := s.Store.SaveRental(rental); err != nil {
 				return models.RentalDetail{}, err
 			}
@@ -317,9 +338,13 @@ func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ing
 		facts = listings.MergeFacts(facts, body.listingFacts())
 	}
 
-	skipFetch := strings.TrimSpace(body.ListingText) != "" || strings.TrimSpace(body.ImageURL) != ""
+	keptFloorPlan := rental.FloorPlanURL
+	skipFetch := strings.TrimSpace(body.ListingText) != "" || strings.TrimSpace(body.ImageURL) != "" || strings.TrimSpace(body.FloorPlanURL) != ""
 	facts = fillListingMedia(rental.URL, facts, html, text, skipFetch)
 	apply.FactsToRental(&rental, facts)
+	if rental.FloorPlanURL == "" {
+		rental.FloorPlanURL = keptFloorPlan
+	}
 	raw, _ := json.Marshal(facts)
 	rental.ListingJSON = string(raw)
 	rental.ScrapeStatus = status
@@ -346,7 +371,7 @@ func (s *Server) ingestFromAgent(r *http.Request, rental models.Rental, body ing
 	if err != nil {
 		return models.RentalDetail{}, err
 	}
-	metrics = apply.PrefillMetrics(metrics, rental)
+	metrics = apply.PrefillMetrics(metrics, rental, facts)
 	if err := s.Store.ReplaceMetrics(metrics); err != nil {
 		return models.RentalDetail{}, err
 	}
@@ -383,6 +408,7 @@ func (body ingestUpsertRequest) listingFacts() models.ListingFacts {
 		ListingDescription: strings.TrimSpace(body.ListingDescription),
 		Features:           body.Features,
 		ImageURL:           strings.TrimSpace(body.ImageURL),
+		FloorPlanURL:       strings.TrimSpace(body.FloorPlanURL),
 		InspectionTimes:    listings.NormalizeInspectionTimes(body.InspectionTimes),
 	}
 }
@@ -405,7 +431,7 @@ func listingFactsHaveValues(f models.ListingFacts) bool {
 		f.FloorArea != nil || f.HasBathtub != nil || f.HasAirConditioning != nil || f.HasSecureParking != nil ||
 		f.HasInternalLaundry != nil || f.HasBalcony != nil || f.HasPool != nil || f.HasWasher != nil ||
 		f.HasDryer != nil || f.HasDishwasher != nil || f.NBN != "" || f.ListingTitle != "" ||
-		f.ListingDescription != "" || len(f.Features) > 0 || f.ImageURL != "" || len(f.InspectionTimes) > 0
+		f.ListingDescription != "" || len(f.Features) > 0 || f.ImageURL != "" || f.FloorPlanURL != "" || len(f.InspectionTimes) > 0
 }
 
 func validateIngestRequest(body *ingestUpsertRequest) error {
@@ -456,6 +482,14 @@ func validateIngestRequest(body *ingestUpsertRequest) error {
 		}
 		if _, ok := listings.AllowedImageURL(body.ImageURL); !ok {
 			return errors.New("imageUrl is invalid")
+		}
+	}
+	if strings.TrimSpace(body.FloorPlanURL) != "" {
+		if err := checkLen("floorPlanUrl", body.FloorPlanURL, listings.MaxImageURLLen); err != nil {
+			return err
+		}
+		if _, ok := listings.AllowedImageURL(body.FloorPlanURL); !ok {
+			return errors.New("floorPlanUrl is invalid")
 		}
 	}
 	if len(body.InspectionTimes) > listings.MaxInspectionTimes {
@@ -548,8 +582,9 @@ func summarizeRental(r models.Rental) ingestRentalSummary {
 		ListingTitle:     r.ListingTitle,
 		ScrapeStatus:     r.ScrapeStatus,
 		InspectionDate:   r.InspectionDate,
-		InspectionBooked: r.InspectionBooked,
+		InspectionStatus: models.NormalizeInspectionStatus(r.InspectionStatus),
 		ImageURL:         r.ImageURL,
+		FloorPlanURL:     r.FloorPlanURL,
 		InspectionTimes:  inspectionTimesOrEmpty(r.InspectionTimes),
 		Notes:            r.Notes,
 		Score:            r.Score,

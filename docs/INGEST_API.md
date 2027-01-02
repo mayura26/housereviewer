@@ -41,7 +41,7 @@ with HTTP `401`.
 
 - JSON body: 256 KiB
 - `listingText`: 64 KiB
-- `url` and `imageUrl`: 2 KiB
+- `url`, `imageUrl`, and `floorPlanUrl`: 2 KiB
 - `listingDescription` and `notes`: 4 KiB
 - Other short text fields: 512 characters
 - `features`: at most 40 items, 200 characters each
@@ -64,13 +64,14 @@ The URL must be `http` or `https`, must not include credentials, and must use th
 
 Use these when deciding what to extract. Do not invent missing facts.
 
-- Maximum rent: `$1,200` per week
+- Maximum rent: `$1,200` per week, recorded as the listing weekly rent amount
 - Unfurnished
 - `3` bedrooms, or `2` bedrooms plus `1` study
 - `2` bathrooms
 - Bathtub
 - Air conditioning
-- Secure parking
+
+Also extract parking count and whether the listing mentions secure parking. Inspection records parking as `None`, `1`, or `2` slots.
 
 Also extract these amenities when the listing states them. They are not hard requirements:
 
@@ -114,7 +115,7 @@ Response `200` is an array of compact property summaries. Raw listing HTML and e
 
 Ranked properties are listed first, in household rank order (`1` is the top choice). Unranked properties follow, newest update first.
 
-Each summary includes `imageUrl`, `inspectionTimes`, and `rank`:
+Each summary includes `imageUrl`, `floorPlanUrl`, `inspectionTimes`, and `rank`:
 
 ```json
 [
@@ -124,6 +125,7 @@ Each summary includes `imageUrl`, `inspectionTimes`, and `rank`:
     "address": "930/20 Gadigal Ave, Zetland, NSW 2017",
     "weeklyRent": 1150,
     "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+    "floorPlanUrl": "https://i2.au.reastatic.net/800x600/floorplan-aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
     "inspectionTimes": ["Sat 3 Jan 10:00 am - 10:15 am"],
     "rank": 1,
     "score": 82,
@@ -133,7 +135,7 @@ Each summary includes `imageUrl`, `inspectionTimes`, and `rank`:
 ]
 ```
 
-`imageUrl` is the stored listing photo, or an empty string if none is stored. `inspectionTimes` is the listing open-for-inspection schedule as an array. It is `[]` when no times are stored. `inspectionTimes` is not the household booked `inspectionDate`. `rank` is the household preference rank, or `null` when the property is unranked. Rank is separate from the 0-100 inspection `score`.
+`imageUrl` is the stored listing photo, or an empty string if none is stored. `floorPlanUrl` is the stored floor-plan image, or an empty string if none is stored. `inspectionTimes` is the listing open-for-inspection schedule as an array. It is `[]` when no times are stored. `inspectionTimes` is not the household booked `inspectionDate`. `rank` is the household preference rank, or `null` when the property is unranked. Rank is separate from the 0-100 inspection `score`.
 
 Call this before creating properties so you can skip or update listings that are already stored.
 
@@ -141,11 +143,11 @@ Call this before creating properties so you can skip or update listings that are
 
 Read one property, including checklist, metrics, flags, score if present, listing photo, inspection times, and household rank.
 
-`rental.imageUrl` is the stored listing photo URL, or an empty string if none is stored. `rental.inspectionTimes` is the listing open-for-inspection schedule. It is an array and is empty when no times are stored. These times come from the listing. They are not the household booked inspection date in `rental.inspectionDate`. `rental.rank` is the household preference rank. `1` is the top choice. `null` means unranked. Rank is separate from the 0-100 inspection score.
+`rental.imageUrl` is the stored listing photo URL, or an empty string if none is stored. `rental.floorPlanUrl` is the stored floor-plan image URL, or an empty string if none is stored. Furniture placement stays in the app and is not written by this API. `rental.inspectionTimes` is the listing open-for-inspection schedule. It is an array and is empty when no times are stored. These times come from the listing. They are not the household booked inspection date in `rental.inspectionDate`. `rental.inspectionStatus` is `no`, `booked`, or `complete`. `rental.rank` is the household preference rank. `1` is the top choice. `null` means unranked. Rank is separate from the 0-100 inspection score.
 
 The checklist includes amenity items `pool`, `washer`, `dryer`, and `dishwasher`. If the listing does not state those facts, the items stay `UNKNOWN`. The checklist also includes `parcel_location` (`Suitable location for parcels`). That item is verified at inspection and stays `UNKNOWN` until then.
 
-Each metric includes `kind` and, for closed answers, `options`. A blank metric value means unknown. Do not treat a blank closed answer as `No` or `Small`.
+Each metric includes `kind`, `section`, and, for closed answers, `options`. A blank metric value means unknown. Do not treat a blank closed answer as `No` or `Small`. Metric `section` is one of `Pre-viewing`, `Space and layout`, `Light and outdoor space`, `Property condition`, `Building and practicalities`, or `Online research`. Checklist `section` uses those same names.
 
 Exact metrics:
 
@@ -156,12 +158,14 @@ Exact metrics:
 
 Closed metrics:
 
-- `master_dims`, `second_dims`, `study_dims`, `outdoor_dims`: `Small`, `Medium`, or `Large`
+- `master_dims`, `second_dims`, `kitchen_space`, `outdoor_dims`: `Small`, `Medium`, or `Large`
+- `study_dims`: `None`, `Small`, `Medium`, or `Standalone`
+- `wardrobe`: `None`, `Small`, `Medium`, or `Large`
+- `storage`: `None`, `Additional storage`, `Storage cage`, or `Both`
+- `parking_slots`: `None`, `1`, or `2`
+- `cleanliness`: `Bad`, `Medium`, or `Good`
+- `nbn`: `None`, `Available`, or `Embedded`
 - `orientation`: `North`, `East`, `South`, `West`, or `Mixed`
-- `cycle_alexandria`: `Yes` if the cycle is under 20 min, otherwise `No`
-- `commute_unsw`: `Yes` if the commute is convenient, otherwise `No`
-- `commute_cbd`: `Yes` if public transport is good, otherwise `No`
-- `supermarket_walk`: `Yes` if the walk is under 10 min, otherwise `No`
 
 This API does not accept metric answers on create or update. Inspection metrics stay as recorded in the app. Ranking is allowed through `rank` on create, update, or `PATCH /api/ingest/rentals/{id}`.
 
@@ -176,7 +180,7 @@ Unknown IDs return `404` with `{"error":"rental not found"}`.
 
 Create a property, or update the existing property with the same listing URL.
 
-Send structured facts when you already have them. Also send `listingText` when you have the page text. If you send structured facts, the server stores them without GPT extraction. If you also send `listingText` or `imageUrl`, the server does not fetch the listing page. If you send only `url`, the server will try to fetch the listing. Listing sites often block automated fetches, so prefer structured facts plus `listingText`, `imageUrl`, and `inspectionTimes`.
+Send structured facts when you already have them. Also send `listingText` when you have the page text. If you send structured facts, the server stores them without GPT extraction. If you also send `listingText`, `imageUrl`, or `floorPlanUrl`, the server does not fetch the listing page. If you send only `url`, the server will try to fetch the listing. Listing sites often block automated fetches, so prefer structured facts plus `listingText`, `imageUrl`, `floorPlanUrl`, and `inspectionTimes`.
 
 ```bash
 curl -sS "$BASE_URL/api/ingest/rentals" \
@@ -209,6 +213,7 @@ curl -sS "$BASE_URL/api/ingest/rentals" \
     "listingDescription": "Unfurnished apartment with study, bathtub, air conditioning, secure parking, pool, washing machine and dishwasher.",
     "features": ["Study", "Built-in wardrobes"],
     "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+    "floorPlanUrl": "https://i2.au.reastatic.net/800x600/floorplan-aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
     "inspectionTimes": ["Sat 3 Jan 10:00 am - 10:15 am"],
     "rank": 1,
     "listingText": "930/20 Gadigal Ave, Zetland, NSW 2017\n$1,150 per week\nAvailable now\n2 bedder+Study\n2 bathrooms\nensuite with bath\nAir conditioning\nSecure parking\nUnfurnished\nWashing machine\nDishwasher\nNo dryer\nBuilding pool"
@@ -250,20 +255,21 @@ Update the same listing later by posting the same `url` again. Omitted fields do
 | `notes` | string | Optional household notes. |
 | `inspectionDate` | string | Optional household booked inspection date. This is not the listing open-for-inspection schedule. |
 | `imageUrl` | string | Optional HTTPS listing photo URL from a realestate.com.au or domain.com.au image host. |
+| `floorPlanUrl` | string | Optional HTTPS floor-plan image URL from a realestate.com.au or domain.com.au image host. Use the current listing or a historical listing image. |
 | `inspectionTimes` | string array | Optional listing open-for-inspection times as shown on the listing. This is not the household booked `inspectionDate`. |
 | `rank` | integer or null | Optional household preference rank. `1` is the top choice. Omit to leave the stored rank unchanged. Send `null` to clear the rank. |
 
-Structured values override facts extracted from `listingText` or a fetched page. Send `imageUrl` and `inspectionTimes` when you have them. If `listingText` is present, the server reads photo and inspection times from that text when they are not sent as fields. The server fetches the listing page only when `listingText` and `imageUrl` are both omitted.
+Structured values override facts extracted from `listingText` or a fetched page. Send `imageUrl`, `floorPlanUrl`, and `inspectionTimes` when you have them. If `listingText` is present, the server reads photo, floor plan, and inspection times from that text when they are not sent as fields. The server fetches the listing page only when `listingText`, `imageUrl`, and `floorPlanUrl` are all omitted.
 
-Omitted or empty `imageUrl` on update does not wipe a stored photo. Omitted or empty `inspectionTimes` on update does not wipe stored times. Send a new allowed `imageUrl` or a non-empty `inspectionTimes` array to replace the stored values.
+Omitted or empty `imageUrl` on update does not wipe a stored photo. Omitted or empty `floorPlanUrl` on update does not wipe a stored floor plan. Omitted or empty `inspectionTimes` on update does not wipe stored times. Send a new allowed `imageUrl` or `floorPlanUrl`, or a non-empty `inspectionTimes` array, to replace the stored values.
 
-Allowed `imageUrl` hosts:
+Allowed `imageUrl` and `floorPlanUrl` hosts:
 
 - `reastatic.net` and its subdomains
 - `domainstatic.com.au` and its subdomains
 - `rimh2.domain.com.au`
 
-The `imageUrl` must be `https`, must not include credentials, and must use the default HTTPS port.
+The `imageUrl` and `floorPlanUrl` must be `https`, must not include credentials, and must use the default HTTPS port.
 
 #### Household ranking
 
@@ -298,6 +304,7 @@ Create returns `201`. Update returns `200`.
       "unmetCount": 0,
       "missingCount": 12,
       "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+      "floorPlanUrl": "https://i2.au.reastatic.net/800x600/floorplan-aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
       "inspectionTimes": ["Sat 3 Jan 10:00 am - 10:15 am"],
       "rank": 1
     },
@@ -311,7 +318,7 @@ Create returns `201`. Update returns `200`.
 
 `created` is `true` for a new property and `false` when an existing URL was updated.
 
-The rental object includes `imageUrl`, `inspectionTimes`, and `rank`. `inspectionTimes` is always an array. `rank` is `null` when the property is unranked.
+The rental object includes `imageUrl`, `floorPlanUrl`, `inspectionTimes`, and `rank`. `inspectionTimes` is always an array. `rank` is `null` when the property is unranked.
 
 Inspection answers already recorded in the app are preserved, including closed metric choices. This API can set household rank. It does not score properties, delete them, change inspection checklist answers, or write inspection metrics.
 
@@ -328,7 +335,7 @@ curl -sS -X PATCH "$BASE_URL/api/ingest/rentals/RENTAL_ID" \
 
 Send `{"rank":1}` to insert that property at rank 1 and shuffle the others down. Send `{"rank":null}` to clear the rank. `rank` is required.
 
-Response `200` is the same sanitized property detail as `GET /api/ingest/rentals/{id}`, including `imageUrl`, `inspectionTimes`, and `rank`.
+Response `200` is the same sanitized property detail as `GET /api/ingest/rentals/{id}`, including `imageUrl`, `floorPlanUrl`, `inspectionTimes`, and `rank`.
 
 Unknown IDs return `404` with `{"error":"rental not found"}`.
 
@@ -344,7 +351,7 @@ All errors are JSON:
 
 | Status | Meaning |
 | --- | --- |
-| `400` | Invalid JSON, unknown fields, disallowed URL, invalid `imageUrl`, invalid `rank`, or a value outside allowed limits |
+| `400` | Invalid JSON, unknown fields, disallowed URL, invalid `imageUrl` or `floorPlanUrl`, invalid `rank`, or a value outside allowed limits |
 | `401` | Missing or invalid bearer token |
 | `404` | Property ID not found |
 | `429` | Rate limit exceeded |
@@ -356,8 +363,8 @@ Internal extraction or database failures return `500` with `{"error":"request fa
 
 1. `GET /api/ingest/rentals` and note listing URLs already stored.
 2. Open each new realestate.com.au or domain.com.au listing.
-3. Extract only facts that are actually stated, including a listing photo URL, inspection times, and amenities such as pool, washing machine, dryer, and dishwasher when they are shown.
-4. `POST /api/ingest/rentals` with `url`, structured facts, `listingText`, `imageUrl`, and `inspectionTimes` when available. That payload is stored without GPT extraction or a live page fetch.
+3. Extract only facts that are actually stated, including a listing photo URL, a floor-plan image URL from the listing or its historical section, inspection times, and amenities such as pool, washing machine, dryer, and dishwasher when they are shown.
+4. `POST /api/ingest/rentals` with `url`, structured facts, `listingText`, `imageUrl`, `floorPlanUrl`, and `inspectionTimes` when available. That payload is stored without GPT extraction or a live page fetch.
 5. If a listing URL is already stored, post again to the same endpoint to update it. Send `hasPool`, `hasWasher`, `hasDryer`, and `hasDishwasher` when the listing states them. Do not send `parcel_location`; that checklist item is recorded in the app at inspection.
 6. Leave unknown fields out of the JSON.
 7. After a property exists, set household preference with `rank` on create or update, or with `PATCH /api/ingest/rentals/{id}`. Rank 1 is the top choice. Ranking a property shuffles the others.

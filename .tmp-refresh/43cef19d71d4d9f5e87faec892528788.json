@@ -1,0 +1,992 @@
+{
+  "rental": {
+    "id": "43cef19d71d4d9f5e87faec892528788",
+    "url": "https://www.realestate.com.au/property-apartment-nsw-zetland-445803924",
+    "source": "realestate.com.au",
+    "address": "112/19 Grandstand Parade, Zetland, NSW 2017",
+    "suburb": "Zetland",
+    "weeklyRent": 1100,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "unfurnished",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": null,
+    "listingTitle": "Modern Two-Bedroom Apartment in the Heart of Zetland",
+    "listingDescription": "Modern Two-Bedroom Apartment in the Heart of Zetland\n112/19 Grandstand Parade, Zetland, NSW 2017\nExperience an exceptional blend of contemporary elegance, everyday comfort and urban convenience in this beautifully appointed two-bedroom apartment, ideally positioned in the heart of Zetland.\n\nThe spacious open-plan living and dining area creates an inviting environment for everyday relaxation and entertaining, complemented by a modern kitchen featuring stainless steel appliances and ample storage.\n\nProperty Features\nFreshly painted walls\nBrand-new flooring\nBrand-new light fittings\nTwo generously proportioned bedrooms with built-in wardrobes\nMaster bedroom complete with a private ensuite\nTwo contemporary bathrooms with quality finishes\nSpacious open-plan living and dining areas\nModern kitchen with stainless steel appliances and dishwasher\nAir conditioning for year-round comfort\nSeparate internal laundry\nOne secure car space\nFunctional and well-designed floor plan\nOffered unfurnished\nThis property is offered for lease unfurnished. The furniture and decorative items shown in the advertising images have been digitally added through virtual styling for illustrative purposes only.\nFeatures: Freshly painted walls; Brand-new flooring; Brand-new light fittings; Built-in wardrobes; Ensuite; Open-plan living and dining area; Modern kitchen; Stainless steel appliances; Dishwasher; Air conditioning; Internal laundry; Secure car space; Unfurnished",
+    "listingJson": "{\"address\":\"112/19 Grandstand Parade, Zetland, NSW 2017\",\"suburb\":\"Zetland\",\"weeklyRent\":null,\"bedrooms\":null,\"bathrooms\":null,\"parking\":null,\"hasStudy\":null,\"furnished\":false,\"availability\":\"\",\"leaseDuration\":\"\",\"floorArea\":null,\"hasBathtub\":null,\"hasAirConditioning\":true,\"hasSecureParking\":null,\"hasInternalLaundry\":true,\"hasBalcony\":null,\"nbn\":\"\",\"listingTitle\":\"Modern Two-Bedroom Apartment in the Heart of Zetland\",\"listingDescription\":\"Modern Two-Bedroom Apartment in the Heart of Zetland\\n112/19 Grandstand Parade, Zetland, NSW 2017\\nExperience an exceptional blend of contemporary elegance, everyday comfort and urban convenience in this beautifully appointed two-bedroom apartment, ideally positioned in the heart of Zetland.\\n\\nThe spacious open-plan living and dining area creates an inviting environment for everyday relaxation and entertaining, complemented by a modern kitchen featuring stainless steel appliances and ample storage.\\n\\nProperty Features\\nFreshly painted walls\\nBrand-new flooring\\nBrand-new light fittings\\nTwo generously proportioned bedrooms with built-in wardrobes\\nMaster bedroom complete with a private ensuite\\nTwo contemporary bathrooms with quality finishes\\nSpacious open-plan living and dining areas\\nModern kitchen with stainless steel appliances and dishwasher\\nAir conditioning for year-round comfort\\nSeparate internal laundry\\nOne secure car space\\nFunctional and well-designed floor plan\\nOffered unfurnished\\nThis property is offered for lease unfurnished. The furniture and decorative items shown in the advertising images have been digitally added through virtual styling for illustrative purposes only.\\nFeatures: Freshly painted walls; Brand-new flooring; Brand-new light fittings; Built-in wardrobes; Ensuite; Open-plan living and dining area; Modern kitchen; Stainless steel appliances; Dishwasher; Air conditioning; Internal laundry; Secure car space; Unfurnished\",\"features\":[],\"imageUrl\":\"https://i2.au.reastatic.net/800x600/0065eaa1f47e6a566c74eac7538abd497ed3ef78cf869eda7996a0743004ef65/image.jpg\",\"inspectionTimes\":[\"Sat 2 Jan 5:30 pm - 5:40 pm\"]}",
+    "scrapeStatus": "agent",
+    "inspectionDate": "2027-01-02T17:30",
+    "inspectionStatus": "booked",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/0065eaa1f47e6a566c74eac7538abd497ed3ef78cf869eda7996a0743004ef65/image.jpg",
+    "inspectionTimes": [
+      "Sat 2 Jan 5:30 pm - 5:40 pm"
+    ],
+    "floorPlanUrl": "https://i2.au.reastatic.net/4064x1872-resize,r=33,g=40,b=46/5c048f0e8abb831864a6e5a493f181e6e3071000fecda9b0c6d82510e7ee75bb/image.jpg",
+    "floorPlanLayout": {
+      "calibration": {
+        "x1": 0.47872338205246473,
+        "y1": 0.7051407159791436,
+        "x2": 0.5043692775195611,
+        "y2": 0.7071990702731251,
+        "metres": 0.8
+      },
+      "placements": [
+        {
+          "id": "p1a2d4bcc83483190e",
+          "furnitureId": "king-bed-tables",
+          "x": 0.6652735485657318,
+          "y": 0.36180724486940996,
+          "rotation": 0
+        },
+        {
+          "id": "p1a2d4bce3099a2298",
+          "furnitureId": "queen-bed",
+          "x": 0.6797111914864309,
+          "y": 0.5890496719937556,
+          "rotation": 90
+        },
+        {
+          "id": "p1a2d4bd18c6d17c18",
+          "furnitureId": "desk-husband",
+          "x": 0.6888298248555459,
+          "y": 0.4918951985594535,
+          "rotation": 0
+        },
+        {
+          "id": "p1a2d4bd454f4ff5f3",
+          "furnitureId": "bookcase",
+          "x": 0.6432371218029302,
+          "y": 0.4869551608170953,
+          "rotation": 0
+        }
+      ]
+    },
+    "notes": "Latest household Tier 1 rank 8 (1 Jan 2027); provisional if any hard criterion outstanding. Rent $1,100/week; saves $5,200/year vs $1,200 cap; estimated remaining monthly discretionary reduction $1,567 if all else equal.\nLAYOUT AND SIZE: Two bedrooms and study feature listed, verify usable/enclosed study. User confirms bathtub in photos and floor plan. Plan dimensions unavailable from retrieved listing; internal area and private outdoor dimensions unconfirmed. Property profile 110 m\u00b2 land area is not internal floor area. King plus two side tables unconfirmed. AC advertised. Advertised rent seen at $1,000 and $1,100; confirm current rate.\nPOOL, GROCERIES AND FOOD: Other unit at 19 Grandstand Parade advertises indoor heated pool, gym and spa/sauna; ask if tenant of 112 can access. East Village, Coles, casual restaurants, Gunyama public pool and Joynton Park.\nCOMMUTES (planning estimates, not live route checks): Excellent cycle access to Alexandria; bus 348, indicative 20\u201330 min to HTH; Green Square train.\nINSPECTION / LEASE: Household reports booked 2 Jan, 5:30 pm advertised. Unfurnished.\nCheck king bed and two side tables with actual furniture dimensions, two private workspaces, plant light/wind, working AC and bathtub, secure bike parking, and pool access. Nearby food pickup and supermarket access support reduced delivery costs; pool helps regular exercise. Do not treat unconfirmed dimensions or furnishing as listing facts.\nAPPLIANCES (listing review, 1 Jan 2027): Current listing states internal laundry and dishwasher. Earlier version of same listing and Domain description specifically mentioned washing machine and dryer; revised listing omits both. Verify both remain included in the unfurnished lease. Ask agent whether each appliance is supplied with the tenancy and in working order.",
+    "score": 41,
+    "scoreProvisional": true,
+    "unmetCount": 0,
+    "missingCount": 25,
+    "recommendation": "Inspect",
+    "strengths": "Strong essentials coverage on listing evidence: within budget, unfurnished, 2 bedrooms plus study, 2 bathrooms, bathtub, air conditioning, and secure parking. Recently refreshed presentation with fresh paint, new flooring and light fittings. Functional open-plan layout, built-in wardrobes, internal laundry, dishwasher, and secure car space are all positives. Zetland location is likely convenient and urban.",
+    "concerns": "Hard requirements: one essential remains unconfirmed \u2014 availability within required timeframe is still UNKNOWN and should be verified separately. Many non-essential checklist items also remain unverified, especially floor area, usable study size, bedroom sizing, natural light/orientation, outdoor space, noise, ventilation, NBN, secure access, parking usability, and lift/moving access. Rent is within budget, but value is hard to judge without confirmed internal area or balcony/building amenity access. Also verify whether washing machine/dryer are included, as earlier wording reportedly mentioned them but the current listing does not.",
+    "createdAt": "2027-01-01T02:06:15Z",
+    "updatedAt": "2027-01-02T04:56:00Z",
+    "rank": 7
+  },
+  "checklist": [
+    {
+      "id": "fc16d316012ee2a0ece92169e1e49a15",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Pre-viewing",
+      "key": "available_timeframe",
+      "label": "Available within required timeframe",
+      "essential": true,
+      "inspectionOnly": false,
+      "status": "PASS",
+      "source": "inspection",
+      "note": "",
+      "sortOrder": 0
+    },
+    {
+      "id": "8c65c94ebfd019b5b1eae083cf548fd2",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Pre-viewing",
+      "key": "unfurnished",
+      "label": "Unfurnished",
+      "essential": true,
+      "inspectionOnly": false,
+      "status": "PASS",
+      "source": "listing",
+      "note": "Listing states unfurnished.",
+      "sortOrder": 1
+    },
+    {
+      "id": "d7c1828e441ef3df7c6b9c91b07f73be",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Pre-viewing",
+      "key": "bedrooms_study",
+      "label": "3 bedrooms, or 2 bedrooms plus 1 study",
+      "essential": true,
+      "inspectionOnly": false,
+      "status": "PASS",
+      "source": "listing",
+      "note": "Listing layout meets 3 bedrooms, or 2 bedrooms plus 1 study.",
+      "sortOrder": 2
+    },
+    {
+      "id": "ad87af8dd593e7d3d304d8e134a589f7",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Pre-viewing",
+      "key": "two_bathrooms",
+      "label": "2 bathrooms",
+      "essential": true,
+      "inspectionOnly": false,
+      "status": "PASS",
+      "source": "listing",
+      "note": "Listing shows 2 bathrooms.",
+      "sortOrder": 3
+    },
+    {
+      "id": "7c57d1da96b4dd7472bfb5c0c89f3dc5",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Pre-viewing",
+      "key": "bathtub",
+      "label": "Bathtub",
+      "essential": true,
+      "inspectionOnly": false,
+      "status": "PASS",
+      "source": "listing",
+      "note": "Listing mentions a bathtub.",
+      "sortOrder": 4
+    },
+    {
+      "id": "5c012fbd57567c85e2a636d00778711f",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Pre-viewing",
+      "key": "air_conditioning",
+      "label": "Air conditioning",
+      "essential": true,
+      "inspectionOnly": false,
+      "status": "PASS",
+      "source": "listing",
+      "note": "Listing mentions air conditioning.",
+      "sortOrder": 5
+    },
+    {
+      "id": "d44d70c7381aba5ba4965bf1765f4414",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Space and layout",
+      "key": "master_king",
+      "label": "Master bedroom fits king bed and two bedside tables",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 6
+    },
+    {
+      "id": "1bd23703315de4f26a6a4be48d54b5f9",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Space and layout",
+      "key": "living_furniture",
+      "label": "Living room fits existing furniture",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 7
+    },
+    {
+      "id": "6400b77c25f0016ca73ad8e0b1f08749",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Space and layout",
+      "key": "internal_laundry",
+      "label": "Internal laundry",
+      "essential": false,
+      "inspectionOnly": false,
+      "status": "PASS",
+      "source": "listing",
+      "note": "Listing mentions laundry.",
+      "sortOrder": 8
+    },
+    {
+      "id": "db10e98a5776151bbc1edc92dc4d3c47",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Space and layout",
+      "key": "washer",
+      "label": "Washing machine",
+      "essential": false,
+      "inspectionOnly": false,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 9
+    },
+    {
+      "id": "9c7cf99c8fc22f8b21785d5116a7af42",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Space and layout",
+      "key": "dryer",
+      "label": "Dryer",
+      "essential": false,
+      "inspectionOnly": false,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 10
+    },
+    {
+      "id": "4a747ed280172a3af90951565f7a1757",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Space and layout",
+      "key": "dishwasher",
+      "label": "Dishwasher",
+      "essential": false,
+      "inspectionOnly": false,
+      "status": "PASS",
+      "source": "listing",
+      "note": "Listing mentions a dishwasher.",
+      "sortOrder": 11
+    },
+    {
+      "id": "c95fca45784ea08f7d8bc9df8499d618",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Light and outdoor space",
+      "key": "natural_light",
+      "label": "Good natural light",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 12
+    },
+    {
+      "id": "7d143aab56c75d21261bd1e9b226e1f8",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Light and outdoor space",
+      "key": "orientation",
+      "label": "Favourable window orientation",
+      "essential": false,
+      "inspectionOnly": false,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 13
+    },
+    {
+      "id": "66d7d165e6c7afadd9ee999ff010b618",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Light and outdoor space",
+      "key": "indoor_plants",
+      "label": "Suitable locations for indoor plants",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 14
+    },
+    {
+      "id": "be3d082431cf3a88048aa2b27d343b24",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Light and outdoor space",
+      "key": "outdoor_space",
+      "label": "Usable balcony, courtyard or garden",
+      "essential": false,
+      "inspectionOnly": false,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 15
+    },
+    {
+      "id": "edc63c4d577057601c4e4851f5b15203",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Light and outdoor space",
+      "key": "outdoor_sunlight",
+      "label": "Adequate outdoor sunlight",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 16
+    },
+    {
+      "id": "9f4f17a9ff56569d9866e281e03b2a5d",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Light and outdoor space",
+      "key": "privacy",
+      "label": "Privacy from neighbouring buildings",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 17
+    },
+    {
+      "id": "3bf4bba43f7cd68d97b2cff5f8a56d42",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Property condition",
+      "key": "no_mould",
+      "label": "No visible mould or dampness",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 18
+    },
+    {
+      "id": "c4dc11cadd93965d60296006ae3d0d0f",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Property condition",
+      "key": "no_smells",
+      "label": "No unpleasant smells",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 19
+    },
+    {
+      "id": "bc6af907cdd6c2e0a0b72f5ca1c7a672",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Property condition",
+      "key": "ventilation",
+      "label": "Good ventilation",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 20
+    },
+    {
+      "id": "47560aeb34af9bca1e251df68909df88",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Property condition",
+      "key": "water_pressure",
+      "label": "Good water pressure",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 21
+    },
+    {
+      "id": "11b6cc93f9975a99b44e67b18ed29293",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Property condition",
+      "key": "noise",
+      "label": "Minimal external and neighbour noise",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 22
+    },
+    {
+      "id": "3b153698910277ccc4139e3aa935f5f8",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Property condition",
+      "key": "windows_doors",
+      "label": "Windows and doors in good condition",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 23
+    },
+    {
+      "id": "74923bab8efcffe5ea97f206ff88256c",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Property condition",
+      "key": "power_outlets",
+      "label": "Adequate power outlets",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 24
+    },
+    {
+      "id": "8b86e408350249bfdb5a30f6d4d659f2",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Property condition",
+      "key": "ac_coverage",
+      "label": "Air conditioning covers key rooms",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 25
+    },
+    {
+      "id": "472547c99688eec7baf953c19b45a9db",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Building and practicalities",
+      "key": "pool",
+      "label": "Pool",
+      "essential": false,
+      "inspectionOnly": false,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 26
+    },
+    {
+      "id": "531fd703222f0db2a33599ffb78d0194",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Building and practicalities",
+      "key": "secure_access",
+      "label": "Secure building access",
+      "essential": false,
+      "inspectionOnly": false,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 27
+    },
+    {
+      "id": "4a4b9b1ea8b3dd88ee29d82b8aa32982",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Building and practicalities",
+      "key": "parcel_location",
+      "label": "Suitable location for parcels",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 28
+    },
+    {
+      "id": "e8c677af845350f4ddc5998bfb2f4b90",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Building and practicalities",
+      "key": "lift_moving",
+      "label": "Adequate lift and moving access",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 29
+    },
+    {
+      "id": "08aee467b3f02edb03ca592617879ec0",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Building and practicalities",
+      "key": "no_construction",
+      "label": "No obvious nearby construction",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 30
+    },
+    {
+      "id": "bd8ab3b26cc93b28431dc40aa2bf37f1",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Online research",
+      "key": "amenities",
+      "label": "Nearby cafes, parks and amenities",
+      "essential": false,
+      "inspectionOnly": false,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 31
+    },
+    {
+      "id": "d89eb4a0b44ae1ecc1b19d47a969ea42",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "section": "Online research",
+      "key": "neighbourhood",
+      "label": "Safe and pleasant neighbourhood",
+      "essential": false,
+      "inspectionOnly": true,
+      "status": "UNKNOWN",
+      "source": "listing",
+      "note": "",
+      "sortOrder": 32
+    }
+  ],
+  "metrics": [
+    {
+      "id": "13571c6cb4567675c3c438512acc7b97",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "weekly_rent",
+      "label": "Weekly rent",
+      "value": "1100",
+      "unit": "AUD/week",
+      "ideal": "maximum $1,200",
+      "note": "",
+      "kind": "number",
+      "section": "Pre-viewing"
+    },
+    {
+      "id": "f610395eb6257170121e29cee8eeae47",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "floor_area",
+      "label": "Internal floor area",
+      "value": "",
+      "unit": "sqm",
+      "ideal": "ideally 100+ sqm, excluding balcony and parking",
+      "note": "",
+      "kind": "number",
+      "section": "Pre-viewing"
+    },
+    {
+      "id": "e61ad0bd841ddb61b1760da146ddf92c",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "availability",
+      "label": "Availability date",
+      "value": "Available now",
+      "unit": "",
+      "ideal": "",
+      "note": "",
+      "kind": "date",
+      "section": "Pre-viewing"
+    },
+    {
+      "id": "f4e5a774df8a2e27d8ebafc4f230ca26",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "lease_duration",
+      "label": "Lease duration",
+      "value": "",
+      "unit": "",
+      "ideal": "preferably 12 months",
+      "note": "",
+      "kind": "text",
+      "section": "Pre-viewing"
+    },
+    {
+      "id": "6d1aa08e4a2816ad8ac34a62db5a63e9",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "parking_slots",
+      "label": "Parking slots",
+      "value": "1",
+      "unit": "",
+      "ideal": "",
+      "note": "",
+      "kind": "choice",
+      "section": "Pre-viewing",
+      "options": [
+        "None",
+        "1",
+        "2"
+      ]
+    },
+    {
+      "id": "20e87894532a3788d59f5273cd18c273",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "master_dims",
+      "label": "Master bedroom size",
+      "value": "",
+      "unit": "",
+      "ideal": "Large is ideally 3.4 x 3.5 m or larger",
+      "note": "",
+      "kind": "choice",
+      "section": "Space and layout",
+      "options": [
+        "Small",
+        "Medium",
+        "Large"
+      ]
+    },
+    {
+      "id": "0b4d9f566a631d300b026d1fc7d3d12b",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "second_dims",
+      "label": "Second bedroom size",
+      "value": "",
+      "unit": "",
+      "ideal": "Large is ideally 3 x 3 m or larger",
+      "note": "",
+      "kind": "choice",
+      "section": "Space and layout",
+      "options": [
+        "Small",
+        "Medium",
+        "Large"
+      ]
+    },
+    {
+      "id": "7a6e98f0764a0fff8914e5334781be20",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "study_dims",
+      "label": "Study space",
+      "value": "",
+      "unit": "",
+      "ideal": "Standalone is a separate room; Medium ideally accommodates a 140-160 cm desk",
+      "note": "",
+      "kind": "choice",
+      "section": "Space and layout",
+      "options": [
+        "None",
+        "Small",
+        "Medium",
+        "Standalone"
+      ]
+    },
+    {
+      "id": "6c5e798b6579172b2789b014a651814d",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "wardrobe",
+      "label": "Wardrobe space",
+      "value": "",
+      "unit": "",
+      "ideal": "",
+      "note": "",
+      "kind": "choice",
+      "section": "Space and layout",
+      "options": [
+        "None",
+        "Small",
+        "Medium",
+        "Large"
+      ]
+    },
+    {
+      "id": "e8631227bf56e20ed85a662118ba4928",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "kitchen_space",
+      "label": "Kitchen space",
+      "value": "",
+      "unit": "",
+      "ideal": "",
+      "note": "",
+      "kind": "choice",
+      "section": "Space and layout",
+      "options": [
+        "Small",
+        "Medium",
+        "Large"
+      ]
+    },
+    {
+      "id": "2ddd560804e05d51dc1dbc2cd0b21069",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "storage",
+      "label": "Storage",
+      "value": "",
+      "unit": "",
+      "ideal": "Additional storage, a storage cage, or both",
+      "note": "",
+      "kind": "choice",
+      "section": "Space and layout",
+      "options": [
+        "None",
+        "Additional storage",
+        "Storage cage",
+        "Both"
+      ]
+    },
+    {
+      "id": "c7dda079d9f60a4507c920ca0906a6c8",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "outdoor_dims",
+      "label": "Outdoor space",
+      "value": "",
+      "unit": "",
+      "ideal": "",
+      "note": "",
+      "kind": "choice",
+      "section": "Light and outdoor space",
+      "options": [
+        "Small",
+        "Medium",
+        "Large"
+      ]
+    },
+    {
+      "id": "fa515db63e4e16bcf20b3ce18865c3d9",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "orientation",
+      "label": "Window and balcony orientation",
+      "value": "",
+      "unit": "",
+      "ideal": "",
+      "note": "",
+      "kind": "choice",
+      "section": "Light and outdoor space",
+      "options": [
+        "North",
+        "East",
+        "South",
+        "West",
+        "Mixed"
+      ]
+    },
+    {
+      "id": "8cc3c38692b5f2e3849ee74be7ef145c",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "cleanliness",
+      "label": "Cleanliness",
+      "value": "",
+      "unit": "",
+      "ideal": "",
+      "note": "",
+      "kind": "choice",
+      "section": "Property condition",
+      "options": [
+        "Bad",
+        "Medium",
+        "Good"
+      ]
+    },
+    {
+      "id": "433041e018ee356bac55d931c57be9bf",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "key": "nbn",
+      "label": "NBN",
+      "value": "",
+      "unit": "",
+      "ideal": "",
+      "note": "",
+      "kind": "choice",
+      "section": "Building and practicalities",
+      "options": [
+        "None",
+        "Available",
+        "Embedded"
+      ]
+    }
+  ],
+  "flags": [
+    {
+      "id": "e035f4e3b4109f7cfb2ce2bdeca6adc8",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "lift_moving",
+      "label": "Adequate lift and moving access",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "dd802918bc2af531b8c43800f1dc399b",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "outdoor_sunlight",
+      "label": "Adequate outdoor sunlight",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "8b837eb888dcc77a2093ece7e88dd975",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "power_outlets",
+      "label": "Adequate power outlets",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "c81f90e1ca2d624c954b27d419ff08cf",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "ac_coverage",
+      "label": "Air conditioning covers key rooms",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "f45ae6acf79fd5da378a20ee3767f6c2",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "dryer",
+      "label": "Dryer",
+      "reason": "The listing does not state this clearly enough to mark pass or fail.",
+      "source": "listing"
+    },
+    {
+      "id": "4ae084337644e30f0656d4bf718c20e0",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "orientation",
+      "label": "Favourable window orientation",
+      "reason": "The listing does not state this clearly enough to mark pass or fail.",
+      "source": "listing"
+    },
+    {
+      "id": "d504f079a77d40f5f86e955400fa611c",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "natural_light",
+      "label": "Good natural light",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "9c17710fb7dcedf10451df9abdc6c7ef",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "ventilation",
+      "label": "Good ventilation",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "4339d41436675c87e17783e513d80eff",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "water_pressure",
+      "label": "Good water pressure",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "572c16cb55bc18cb34fc6c61fa18b619",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "living_furniture",
+      "label": "Living room fits existing furniture",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "87a7c01211f58d80a26731c51a03224b",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "master_king",
+      "label": "Master bedroom fits king bed and two bedside tables",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "6fc04e75b2dbd8f6889ffacd738afba0",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "noise",
+      "label": "Minimal external and neighbour noise",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "79205345ba663bbd7e84264ef1531926",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "amenities",
+      "label": "Nearby cafes, parks and amenities",
+      "reason": "The listing does not state this clearly enough to mark pass or fail.",
+      "source": "listing"
+    },
+    {
+      "id": "e046bff3e3f88cffdbfe37ea66f2a5af",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "no_construction",
+      "label": "No obvious nearby construction",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "3cf16849f27f075a0ba819ea5de0569b",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "no_smells",
+      "label": "No unpleasant smells",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "8f3d8c31b3004a194d6f95554178d08e",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "no_mould",
+      "label": "No visible mould or dampness",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "ef951bf6f821b368c9a3d1897021c6d3",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "pool",
+      "label": "Pool",
+      "reason": "The listing does not state this clearly enough to mark pass or fail.",
+      "source": "listing"
+    },
+    {
+      "id": "fdf6e4cad00244524c8ca3aa5801e630",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "privacy",
+      "label": "Privacy from neighbouring buildings",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "e43171a9679dcff65e923e09a3691000",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "neighbourhood",
+      "label": "Safe and pleasant neighbourhood",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "78354806f37ecf9bd76c8f12eea4f798",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "secure_access",
+      "label": "Secure building access",
+      "reason": "The listing does not state this clearly enough to mark pass or fail.",
+      "source": "listing"
+    },
+    {
+      "id": "347fc57ccaec15e8c83b2482f9bd7031",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "parcel_location",
+      "label": "Suitable location for parcels",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "ebde8099fb610e4efbfb0fc501344618",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "indoor_plants",
+      "label": "Suitable locations for indoor plants",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    },
+    {
+      "id": "dd1e031fb5bdf708bb0309cf331b1a32",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "outdoor_space",
+      "label": "Usable balcony, courtyard or garden",
+      "reason": "The listing does not state this clearly enough to mark pass or fail.",
+      "source": "listing"
+    },
+    {
+      "id": "195c5e2b7b2614c1fcb4e44f17afd2d6",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "washer",
+      "label": "Washing machine",
+      "reason": "The listing does not state this clearly enough to mark pass or fail.",
+      "source": "listing"
+    },
+    {
+      "id": "ac12b11c9a3e1d8ea8943e05ccca94d2",
+      "rentalId": "43cef19d71d4d9f5e87faec892528788",
+      "type": "missing",
+      "key": "windows_doors",
+      "label": "Windows and doors in good condition",
+      "reason": "Needs verification at inspection. The listing does not confirm this.",
+      "source": "listing"
+    }
+  ],
+  "score": {
+    "rentalId": "43cef19d71d4d9f5e87faec892528788",
+    "spaceLayout": 13,
+    "locationCommutes": 11,
+    "valueForMoney": 6,
+    "lightOutdoor": 2,
+    "conditionComfort": 8,
+    "buildingAmenities": 1,
+    "total": 41,
+    "provisional": true,
+    "notes": "Conservative scoring from available evidence only. Positives clearly supported by listing: 2 bed + study, 2 bathrooms, bathtub, AC, internal laundry, secure car space, freshly painted, new flooring, new light fittings, built-ins, open-plan living, dishwasher, and apparent Zetland convenience. Unknowns were not treated as passes. Category scores are kept within requested maxima.",
+    "updatedAt": "2027-01-01T04:14:04Z"
+  }
+}

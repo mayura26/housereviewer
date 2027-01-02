@@ -1,0 +1,1098 @@
+[
+  {
+    "id": "a24eadc9d1eb4a776e84b172a3acaa06",
+    "address": "3C 134A O'Riordan Street, Mascot, NSW 2020",
+    "rank": 1,
+    "weeklyRent": 1200,
+    "bedrooms": 3,
+    "bathrooms": 2,
+    "parking": 2,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available 02 Jan 2027",
+    "leaseDuration": "",
+    "floorArea": 92,
+    "floorPlanUrl": "",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/d28dc570cdaac8ec65177431138106fe68f65e5c969abf5051a9a41cd6847a46/image.jpg",
+    "inspectionTimes": [
+      "Mon 4 Jan 4:00 pm - 4:15 pm"
+    ],
+    "inspectionDate": "2027-01-02T17:30",
+    "inspectionStatus": "complete",
+    "notesStart": "Latest household Tier 1 rank 11 (1 Jan 2027); provisional if any hard criterion ",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": true,
+      "hasWasher": null,
+      "hasDryer": true,
+      "hasDishwasher": true,
+      "nbn": "",
+      "floorPlanUrl": ""
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": ""
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "PASS",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "PASS",
+        "note": "Listing mentions a pool."
+      },
+      "washer": {
+        "status": "FAIL",
+        "note": ""
+      },
+      "dryer": {
+        "status": "PASS",
+        "note": "Listing mentions a dryer."
+      },
+      "dishwasher": {
+        "status": "PASS",
+        "note": "Listing mentions a dishwasher."
+      }
+    },
+    "nbnMetric": "Embedded",
+    "floorAreaMetric": "100"
+  },
+  {
+    "id": "533aa4434a0fa9a6133aa5cd54c11ab5",
+    "address": "3C/14 Defries Avenue, Zetland, NSW 2017",
+    "rank": 2,
+    "weeklyRent": 1350,
+    "bedrooms": 3,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": null,
+    "furnished": "",
+    "availability": "Available 04 Jan 2027",
+    "leaseDuration": "",
+    "floorArea": 125,
+    "floorPlanUrl": "https://i2.au.reastatic.net/4064x1872-resize,r=33,g=40,b=46/6c776cf3abfdeb777e63dbc680479a03bafcc899be8fd51ea0d984f616531ec3/image.jpg",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/d6b0a07154d8c952b3a465743e2790be3610516d6c75142a43fc99a7c289d9ce/image.jpg",
+    "inspectionTimes": [],
+    "inspectionDate": "2027-01-02T17:30",
+    "inspectionStatus": "complete",
+    "notesStart": "Latest household Tier 1 rank 8 (1 Jan 2027); provisional if any hard criterion o",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": true,
+      "hasWasher": null,
+      "hasDryer": true,
+      "hasDishwasher": true,
+      "nbn": "",
+      "floorPlanUrl": "https://i2.au.reastatic.net/original/6c776cf3abfdeb777e63dbc680479a03bafcc899be8fd51ea0d984f616531ec3/image.jpg"
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "PASS",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "PASS",
+        "note": "Listing mentions a pool."
+      },
+      "washer": {
+        "status": "FAIL",
+        "note": ""
+      },
+      "dryer": {
+        "status": "PASS",
+        "note": "Listing mentions a dryer."
+      },
+      "dishwasher": {
+        "status": "PASS",
+        "note": "Listing mentions a dishwasher."
+      }
+    },
+    "nbnMetric": "Embedded",
+    "floorAreaMetric": "100"
+  },
+  {
+    "id": "669d8b2795d417a59e9da2270e73c6de",
+    "address": "16/102 Joynton Avenue, Zetland, NSW 2017",
+    "rank": 3,
+    "weeklyRent": 950,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/c92433498619d735395f49e2adaf958b85b140c7aad6db79aaaee33406991ec3/image.jpg",
+    "inspectionTimes": [
+      "Wed 6 Jan 2:00 pm - 2:15 pm"
+    ],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Latest household Tier 1 rank 1 (1 Jan 2027); provisional if any hard criterion o",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": null,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": null,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": null,
+      "nbn": "nbn FTTN",
+      "floorPlanUrl": ""
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "UNKNOWN",
+        "note": ""
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "4b8595a4be4e85a3274153fc30efc9c8",
+    "address": "52/629 Gardeners Road, Mascot, NSW 2020",
+    "rank": 4,
+    "weeklyRent": 1000,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 2,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available now",
+    "leaseDuration": "Minimum 13 months",
+    "floorArea": null,
+    "floorPlanUrl": "",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/60288d5b43cf9d2097d822ab9885de8ab315a7724f26efb7eb878696015ac7e2/image.jpg",
+    "inspectionTimes": [
+      "Wed 6 Jan 3:45 pm - 4:00 pm"
+    ],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Latest household Tier 1 rank 7 (1 Jan 2027); provisional if any hard criterion o",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": null,
+      "hasWasher": null,
+      "hasDryer": true,
+      "hasDishwasher": true,
+      "nbn": "nbn FTTP",
+      "floorPlanUrl": ""
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "PASS",
+        "note": "Listing mentions a dryer."
+      },
+      "dishwasher": {
+        "status": "PASS",
+        "note": "Listing mentions a dishwasher."
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "cb434396f15c31d26fc8d10ac4e93b7d",
+    "address": "183/3-5 Queen Street, Rosebery, NSW 2018",
+    "rank": 5,
+    "weeklyRent": 970,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available 08 Jan 2027",
+    "leaseDuration": "6 month lease preferred",
+    "floorArea": null,
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/5cb4c79d877ec7916b341969fefbd228265445192c1ce9284c27f90d43eae81c/floorplan1.jpg",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/af4785227560586a98a78603b8762752d3142f0fbc239fef3bebb428da69fc05/image.jpg",
+    "inspectionTimes": [
+      "Wed 6 Jan 1:30 pm - 1:45 pm"
+    ],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Latest household Tier 1 rank 6 (1 Jan 2027); provisional if any hard criterion o",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": true,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": null,
+      "nbn": "nbn FTTB",
+      "floorPlanUrl": "https://i2.au.reastatic.net/original/5cb4c79d877ec7916b341969fefbd228265445192c1ce9284c27f90d43eae81c/floorplan1.jpg"
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "PASS",
+        "note": "Listing mentions a pool."
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "UNKNOWN",
+        "note": ""
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "dafea28345b476eb3a3d14687bf947f9",
+    "address": "930/20 Gadigal Ave, Zetland, NSW 2017",
+    "rank": 6,
+    "weeklyRent": 1150,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/cee825725005f65b385f6549ca38d55213e55909f39bcbe8b8e9a7669a3fe41d/image.jpg",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+    "inspectionTimes": [],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Latest household Tier 1 rank 13 (1 Jan 2027); provisional if any hard criterion ",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": true,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": true,
+      "nbn": "nbn FTTB",
+      "floorPlanUrl": "https://i2.au.reastatic.net/original/cee825725005f65b385f6549ca38d55213e55909f39bcbe8b8e9a7669a3fe41d/image.jpg"
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "PASS",
+        "note": "Listing mentions a pool."
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "PASS",
+        "note": "Listing mentions a dishwasher."
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "17b5b2baa6be93feed522c7042b306b7",
+    "address": "117/54 Rosebery Avenue, Rosebery, NSW 2018",
+    "rank": 7,
+    "weeklyRent": 1100,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/5c7e5771a9419272061dae9147433b4c1d42043ff90bd5532ad3c1d40e3fa7dc/image.jpg",
+    "inspectionTimes": [],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Latest household Tier 1 rank 9 (1 Jan 2027); provisional if any hard criterion o",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": null,
+      "hasBalcony": null,
+      "hasPool": true,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": null,
+      "nbn": "",
+      "floorPlanUrl": ""
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "PASS",
+        "note": "Listing mentions a pool."
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "UNKNOWN",
+        "note": ""
+      }
+    },
+    "nbnMetric": "None",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "43cef19d71d4d9f5e87faec892528788",
+    "address": "112/19 Grandstand Parade, Zetland, NSW 2017",
+    "rank": 8,
+    "weeklyRent": 1100,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "unfurnished",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/5c048f0e8abb831864a6e5a493f181e6e3071000fecda9b0c6d82510e7ee75bb/image.jpg",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/0065eaa1f47e6a566c74eac7538abd497ed3ef78cf869eda7996a0743004ef65/image.jpg",
+    "inspectionTimes": [
+      "Sat 2 Jan 5:30 pm - 5:40 pm"
+    ],
+    "inspectionDate": "2027-01-02T17:30",
+    "inspectionStatus": "booked",
+    "notesStart": "Latest household Tier 1 rank 8 (1 Jan 2027); provisional if any hard criterion o",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": null,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": true,
+      "nbn": "",
+      "floorPlanUrl": "https://i2.au.reastatic.net/original/5c048f0e8abb831864a6e5a493f181e6e3071000fecda9b0c6d82510e7ee75bb/image.jpg"
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "PASS",
+        "note": "Listing states unfurnished."
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "PASS",
+        "note": "Listing mentions a dishwasher."
+      }
+    },
+    "nbnMetric": "None",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "8febbac2673555bb08271ced81107ae9",
+    "address": "4/3 Hill Street, Marrickville, NSW 2204",
+    "rank": 9,
+    "weeklyRent": 900,
+    "bedrooms": 3,
+    "bathrooms": 1,
+    "parking": 1,
+    "hasStudy": null,
+    "furnished": "",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/d9c9ca3a1d0af61e5f9323e413fa949be00fc75351883c1a0cff420e2a67ea64/floorplan1.jpg",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/b64428cf00d54f021ce88fc1992735fe5b2e288993bbc829f075eefa5a0d6996/image.jpg",
+    "inspectionTimes": [
+      "Wed 13 Jan 4:00 pm - 4:15 pm"
+    ],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Latest household Tier 1 rank 10 (1 Jan 2027); provisional if any hard criterion ",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": null,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": null,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": null,
+      "nbn": "nbn HFC",
+      "floorPlanUrl": "https://i2.au.reastatic.net/original/d9c9ca3a1d0af61e5f9323e413fa949be00fc75351883c1a0cff420e2a67ea64/floorplan1.jpg"
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "UNKNOWN",
+        "note": ""
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "214d30326702cdb2a31628123dee90f4",
+    "address": "179/629 Gardeners Road, Mascot, NSW 2020",
+    "rank": 10,
+    "weeklyRent": 1085,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 2,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/2b34424500bb22f7841b843e091193d490571c3b3598d7f9b85185ab74ad0a4c/image.jpg",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/48acc5f593d436916d4ae79ec60eb935d2ae2a716a23d4ab36cee1d78e6edea6/image.png",
+    "inspectionTimes": [],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Latest household Tier 1 rank 12 (1 Jan 2027); provisional if any hard criterion ",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": null,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": true,
+      "nbn": "nbn FTTP",
+      "floorPlanUrl": "https://i2.au.reastatic.net/original/2b34424500bb22f7841b843e091193d490571c3b3598d7f9b85185ab74ad0a4c/image.jpg"
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "PASS",
+        "note": "Listing mentions a dishwasher."
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "84323bf1a8005965b744d01978ebd667",
+    "address": "201/279 Gardeners Road, Eastlakes, NSW 2018",
+    "rank": 11,
+    "weeklyRent": 1150,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 2,
+    "hasStudy": true,
+    "furnished": "furnished",
+    "availability": "Available 20 Jan 2027",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/e955e732a424da08a731db7c2885bd6d48b78178d78c83e65e76ffaa1e6b4b8e/image.jpg",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/87786ad45b39dab4e6a4a4c6880ebaca763279ccbac7d7466a48118668d76ad6/image.jpg",
+    "inspectionTimes": [],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Latest household Tier 1 rank 14 (1 Jan 2027); provisional if any hard criterion ",
+    "listingFacts": {
+      "hasBathtub": null,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": null,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": true,
+      "nbn": "nbn FTTP",
+      "floorPlanUrl": "https://i2.au.reastatic.net/original/e955e732a424da08a731db7c2885bd6d48b78178d78c83e65e76ffaa1e6b4b8e/image.jpg"
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "FAIL",
+        "note": "Listing states furnished."
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "PASS",
+        "note": "Listing mentions a dishwasher."
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "e55396f5562efa3e3fb2b60870e457eb",
+    "address": "226/349 George Street, Waterloo, NSW 2017",
+    "rank": 12,
+    "weeklyRent": 1200,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "unfurnished",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": 121,
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/0ec512e71f7bc04588bab02cda8f95f31c23d3f29727557b14e117d39f41fae8/floorplan1.jpg",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/c398bfc69f1a17a6f6e583a58849e1ed99afa6822d6a2e9db07c791d4416e3bc/image.jpg",
+    "inspectionTimes": [],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Shortlist Tier 1, rank 5. 121 m\u00b2 is approximate total area; internal area not co",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": true,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": null,
+      "nbn": "",
+      "floorPlanUrl": "https://i2.au.reastatic.net/original/0ec512e71f7bc04588bab02cda8f95f31c23d3f29727557b14e117d39f41fae8/floorplan1.jpg"
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "PASS",
+        "note": "Listing states unfurnished."
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "PASS",
+        "note": "Listing mentions a pool."
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "UNKNOWN",
+        "note": ""
+      }
+    },
+    "nbnMetric": "",
+    "floorAreaMetric": "121"
+  },
+  {
+    "id": "a0676080847394c2e9c5a27dee3686cf",
+    "address": "1020/2 Lachlan Street, Waterloo, NSW 2017",
+    "rank": 13,
+    "weeklyRent": 1050,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available 11 Jan 2027",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/11f4f13472839a0001e254f3e3bd807b2a4460b0fbc3086176035731ada14271/image.jpg",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/ed834c3ef0eb686b9e38a09e1b3aa6c40ccffd8fd568c128b466b245ab96cbee/image.jpg",
+    "inspectionTimes": [],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Shortlist Tier 1, rank 6. The advertised floor plan is labelled 620/2-4 Lachlan ",
+    "listingFacts": {
+      "hasBathtub": true,
+      "hasAirConditioning": true,
+      "hasSecureParking": null,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": true,
+      "hasWasher": null,
+      "hasDryer": true,
+      "hasDishwasher": true,
+      "nbn": "nbn FTTB",
+      "floorPlanUrl": "https://i2.au.reastatic.net/original/11f4f13472839a0001e254f3e3bd807b2a4460b0fbc3086176035731ada14271/image.jpg"
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "PASS",
+        "note": "Listing mentions a bathtub."
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "PASS",
+        "note": "Listing mentions a pool."
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "PASS",
+        "note": "Listing mentions a dryer."
+      },
+      "dishwasher": {
+        "status": "PASS",
+        "note": "Listing mentions a dishwasher."
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "e9eaa325a989e4603521f5deb3c301d8",
+    "address": "204/762-768 Elizabeth St, Waterloo, NSW 2017",
+    "rank": 14,
+    "weeklyRent": 980,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/0a08650f1963370f740dcdcfc309a1aa8a5e5ee2ee83134878b62393746aa751/image.jpg",
+    "inspectionTimes": [],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Shortlist Tier 2, rank 11. Especially promising loft workspace. Confirm bathtub,",
+    "listingFacts": {
+      "hasBathtub": null,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": null,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": true,
+      "nbn": "nbn FTTB",
+      "floorPlanUrl": ""
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "PASS",
+        "note": "Listing mentions a dishwasher."
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  },
+  {
+    "id": "397a1470e206a741de111e3a13fddce6",
+    "address": "1011/8 Kingsborough Way, Zetland, NSW 2017",
+    "rank": 15,
+    "weeklyRent": 1095,
+    "bedrooms": 2,
+    "bathrooms": 2,
+    "parking": 1,
+    "hasStudy": true,
+    "furnished": "",
+    "availability": "Available now",
+    "leaseDuration": "",
+    "floorArea": null,
+    "floorPlanUrl": "",
+    "imageUrl": "https://i2.au.reastatic.net/800x600/deab48ac32f9623c05a9bc0645b3fcfa08a43a5dc61b194be007477eebb99549/image.jpg",
+    "inspectionTimes": [
+      "Mon 4 Jan 1:30 pm - 1:45 pm",
+      "Mon 4 Jan 2:00 pm - 2:15 pm",
+      "Mon 4 Jan 2:30 pm - 2:45 pm"
+    ],
+    "inspectionDate": "",
+    "inspectionStatus": "no",
+    "notesStart": "Shortlist Tier 2, rank 12. Large courtyard excellent for plants and private stud",
+    "listingFacts": {
+      "hasBathtub": null,
+      "hasAirConditioning": true,
+      "hasSecureParking": true,
+      "hasInternalLaundry": true,
+      "hasBalcony": true,
+      "hasPool": null,
+      "hasWasher": null,
+      "hasDryer": null,
+      "hasDishwasher": null,
+      "nbn": "nbn FTTP",
+      "floorPlanUrl": ""
+    },
+    "checklist": {
+      "bathtub": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "air_conditioning": {
+        "status": "PASS",
+        "note": "Listing mentions air conditioning."
+      },
+      "study": null,
+      "unfurnished": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "internal_laundry": {
+        "status": "PASS",
+        "note": "Listing mentions laundry."
+      },
+      "secure_parking": null,
+      "balcony": null,
+      "pool": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "washer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dryer": {
+        "status": "UNKNOWN",
+        "note": ""
+      },
+      "dishwasher": {
+        "status": "UNKNOWN",
+        "note": ""
+      }
+    },
+    "nbnMetric": "Available",
+    "floorAreaMetric": ""
+  }
+]

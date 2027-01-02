@@ -45,15 +45,17 @@ func TestStudyRule(t *testing.T) {
 
 func TestClosedMetricOptions(t *testing.T) {
 	want := map[string][]string{
-		"master_dims":      {"Small", "Medium", "Large"},
-		"second_dims":      {"Small", "Medium", "Large"},
-		"study_dims":       {"Small", "Medium", "Large"},
-		"outdoor_dims":     {"Small", "Medium", "Large"},
-		"orientation":      {"North", "East", "South", "West", "Mixed"},
-		"cycle_alexandria": {"Yes", "No"},
-		"commute_unsw":     {"Yes", "No"},
-		"commute_cbd":      {"Yes", "No"},
-		"supermarket_walk": {"Yes", "No"},
+		"master_dims":   {"Small", "Medium", "Large"},
+		"second_dims":   {"Small", "Medium", "Large"},
+		"study_dims":    {"None", "Small", "Medium", "Standalone"},
+		"wardrobe":      {"None", "Small", "Medium", "Large"},
+		"kitchen_space": {"Small", "Medium", "Large"},
+		"storage":       {"None", "Additional storage", "Storage cage", "Both"},
+		"parking_slots": {"None", "1", "2"},
+		"cleanliness":   {"Bad", "Medium", "Good"},
+		"nbn":           {"None", "Available", "Embedded"},
+		"outdoor_dims":  {"Small", "Medium", "Large"},
+		"orientation":   {"North", "East", "South", "West", "Mixed"},
 	}
 	got := map[string]MetricDef{}
 	for _, def := range Metrics() {
@@ -92,5 +94,89 @@ func TestClosedMetricOptions(t *testing.T) {
 	}
 	if got["lease_duration"].Kind != MetricKindText {
 		t.Fatal("lease duration should stay free text")
+	}
+}
+
+func TestViewingStageSections(t *testing.T) {
+	wantOrder := []string{
+		SectionPreviewing,
+		SectionSpaceLayout,
+		SectionLightOutdoor,
+		SectionCondition,
+		SectionBuilding,
+		SectionOnlineResearch,
+	}
+	seen := []string{}
+	last := ""
+	for _, item := range Items() {
+		if item.Section == "Essential requirements" || item.Section == "Location and convenience" {
+			t.Fatalf("old section name should not remain: %s", item.Section)
+		}
+		if item.Section != last {
+			seen = append(seen, item.Section)
+			last = item.Section
+		}
+	}
+	if len(seen) != len(wantOrder) {
+		t.Fatalf("section order = %#v", seen)
+	}
+	for i, section := range wantOrder {
+		if seen[i] != section {
+			t.Fatalf("section order = %#v", seen)
+		}
+	}
+
+	wantMetricSection := map[string]string{
+		"weekly_rent":    SectionPreviewing,
+		"floor_area":     SectionPreviewing,
+		"availability":   SectionPreviewing,
+		"lease_duration": SectionPreviewing,
+		"parking_slots":  SectionPreviewing,
+		"master_dims":    SectionSpaceLayout,
+		"second_dims":    SectionSpaceLayout,
+		"study_dims":     SectionSpaceLayout,
+		"wardrobe":       SectionSpaceLayout,
+		"kitchen_space":  SectionSpaceLayout,
+		"storage":        SectionSpaceLayout,
+		"outdoor_dims":   SectionLightOutdoor,
+		"orientation":    SectionLightOutdoor,
+		"cleanliness":    SectionCondition,
+		"nbn":            SectionBuilding,
+	}
+	if len(Metrics()) != len(wantMetricSection) {
+		t.Fatalf("expected %d metrics, got %d", len(wantMetricSection), len(Metrics()))
+	}
+	for _, def := range Metrics() {
+		want, ok := wantMetricSection[def.Key]
+		if !ok {
+			t.Fatalf("unexpected metric %s", def.Key)
+		}
+		if def.Section != want {
+			t.Fatalf("%s section = %s, want %s", def.Key, def.Section, want)
+		}
+	}
+
+	byKey := map[string]string{}
+	for _, item := range Items() {
+		byKey[item.Key] = item.Section
+	}
+	if byKey["available_timeframe"] != SectionPreviewing || byKey["air_conditioning"] != SectionPreviewing {
+		t.Fatal("listing essentials should sit in pre-viewing")
+	}
+	for _, key := range []string{"within_budget", "secure_parking", "usable_study", "wardrobe", "kitchen_storage", "additional_storage", "nbn", "parking_access", "strata", "cycle_alexandria", "commute_unsw", "transport_cbd", "supermarket"} {
+		if _, ok := byKey[key]; ok {
+			t.Fatalf("removed checklist item %s should not remain", key)
+		}
+	}
+	if byKey["washer"] != SectionSpaceLayout || byKey["pool"] != SectionBuilding {
+		t.Fatal("in-person checks should stay in during-view sections")
+	}
+	if byKey["amenities"] != SectionOnlineResearch || byKey["neighbourhood"] != SectionOnlineResearch {
+		t.Fatal("nearby location checks should sit in online research")
+	}
+	for _, key := range []string{"cycle_alexandria", "commute_unsw", "commute_cbd", "supermarket_walk"} {
+		if _, ok := MetricByKey(key); ok {
+			t.Fatalf("removed metric %s should not remain", key)
+		}
 	}
 }

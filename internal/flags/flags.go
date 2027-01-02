@@ -13,10 +13,6 @@ const (
 )
 
 func Compute(rental models.Rental, items []models.ChecklistItem, metrics []models.Metric) []models.Flag {
-	byKey := map[string]models.ChecklistItem{}
-	for _, item := range items {
-		byKey[item.Key] = item
-	}
 	metricByKey := map[string]models.Metric{}
 	for _, m := range metrics {
 		metricByKey[m.Key] = m
@@ -54,17 +50,27 @@ func Compute(rental models.Rental, items []models.ChecklistItem, metrics []model
 		}
 	}
 
-	if rent, ok := metricByKey["weekly_rent"]; ok && strings.TrimSpace(rent.Value) == "" && rental.WeeklyRent == nil {
-		if item, exists := byKey["within_budget"]; exists && item.Status == models.StatusUnknown {
-			// already covered by checklist unknown
-			_ = item
-		}
+	rentValue := ""
+	if rent, ok := metricByKey["weekly_rent"]; ok {
+		rentValue = strings.TrimSpace(rent.Value)
 	}
-
+	if rental.WeeklyRent == nil && rentValue == "" {
+		out = append(out, models.Flag{
+			Type:   TypeMissing,
+			Key:    "weekly_rent",
+			Label:  "Weekly rent",
+			Reason: "The listing does not state weekly rent.",
+			Source: "listing",
+		})
+	}
 	if rental.WeeklyRent != nil && *rental.WeeklyRent > 1200 {
-		if item, ok := byKey["within_budget"]; ok && item.Status != models.StatusFail {
-			addUnmet(item, fmt.Sprintf("Listing rent is $%.0f/week, above the $1,200 maximum.", *rental.WeeklyRent))
-		}
+		out = append(out, models.Flag{
+			Type:   TypeUnmet,
+			Key:    "weekly_rent",
+			Label:  "Weekly rent",
+			Reason: fmt.Sprintf("Listing rent is $%.0f/week, above the $1,200 maximum.", *rental.WeeklyRent),
+			Source: "listing",
+		})
 	}
 
 	return dedupe(out)
@@ -75,10 +81,6 @@ func failReason(rental models.Rental, item models.ChecklistItem) string {
 		return item.Note
 	}
 	switch item.Key {
-	case "within_budget":
-		if rental.WeeklyRent != nil {
-			return fmt.Sprintf("Weekly rent $%.0f exceeds $1,200.", *rental.WeeklyRent)
-		}
 	case "unfurnished":
 		if strings.EqualFold(rental.Furnished, "furnished") {
 			return "Listing is marked furnished."

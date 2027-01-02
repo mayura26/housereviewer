@@ -45,14 +45,22 @@ Only realestate.com.au and domain.com.au URLs are accepted. If a site blocks the
 
 Missing facts stay `UNKNOWN`. They are never treated as a pass or a fail.
 
-The viewing board can switch between cards and a matrix. The matrix lists each property as a row so pass, fail, and unknown checklist marks are easy to scan. Scan view shows rank, rent, layout, area, outdoor space, score, the essential requirements, and amenities including pool, washing machine, dryer, and dishwasher. All checklist view shows every checklist item.
+The viewing board can switch between cards and a matrix. The matrix lists each property as a row so pass, fail, and unknown checklist marks are easy to scan. Scan view shows rank, rent, layout, area, outdoor space, parking slots, score, the essential requirements, and amenities including pool, washing machine, dryer, and dishwasher. All checklist view shows every checklist item.
+
+The board can filter by inspection status: All, No, Booked, or Complete. That filter works with the search box on both cards and matrix.
+
+Each apartment dossier groups inputs by viewing stage. Pre-viewing holds listing facts such as weekly rent, floor area, availability, lease duration, parking slots, and the hard requirements. Weekly rent is recorded as the listed amount. During viewing keeps the in-person cards for space and layout, light and outdoor space, property condition, and building practicalities. Closed-choice metrics record study space, wardrobe, kitchen space, storage, outdoor space, cleanliness, and NBN. Online research holds nearby amenities and neighbourhood checks. Inspection notes sit at the bottom, including inspection status of No, Booked, or Complete.
+
+The dossier also has a **Floor plan** card. When a listing or ingest payload includes a floor-plan image, it is stored on the rental. You can paste a floor-plan URL from the current or historical listing, set the scale from a measured wall, and place household furniture as scaled rectangles. The default pieces are the king bed with bedside tables, king bed alone, queen bed, both desks, and the bookcase. Extra pieces can be added with custom sizes.
 
 When a listing is added or ingested, pool, washing machine, dryer, and dishwasher are filled from the listing text with the other facts. If the listing does not state them, they stay `UNKNOWN` until inspection. Process all still only scores.
 
 The checklist also includes **Suitable location for parcels**. That item is checked at inspection.
 
+If a listing is not suitable, open the dossier and use **Delete listing**. That removes the property and its inspection data from the board.
+
 ## Agent ingestion API
 
-An external agent can create or update properties through the token-authenticated ingest API, including listing photos, inspection times, and household rank. Hand the agent [`docs/INGEST_API.md`](docs/INGEST_API.md). The token is `INGEST_TOKEN` and must be sent as `Authorization: Bearer …`.
+An external agent can create or update properties through the token-authenticated ingest API, including listing photos, floor plans, inspection times, and household rank. Hand the agent [`docs/INGEST_API.md`](docs/INGEST_API.md). The token is `INGEST_TOKEN` and must be sent as `Authorization: Bearer …`.
 
 Rank 1 is the household's top choice. Ranking a property inserts it and shuffles the other ranks. Unranked properties stay unranked until a rank is set.

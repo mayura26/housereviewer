@@ -217,6 +217,11 @@ func MergeFacts(base, overlay models.ListingFacts) models.ListingFacts {
 			out.ImageURL = allowed
 		}
 	}
+	if overlay.FloorPlanURL != "" {
+		if allowed, ok := AllowedImageURL(overlay.FloorPlanURL); ok {
+			out.FloorPlanURL = allowed
+		}
+	}
 	if times := NormalizeInspectionTimes(overlay.InspectionTimes); len(times) > 0 {
 		out.InspectionTimes = times
 	}

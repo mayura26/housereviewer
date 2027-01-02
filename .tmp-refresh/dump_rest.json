@@ -1,0 +1,2024 @@
+[
+  {
+    "id": "dafea28345b476eb3a3d14687bf947f9",
+    "address": "930/20 Gadigal Ave, Zetland, NSW 2017",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/cee825725005f65b385f6549ca38d55213e55909f39bcbe8b8e9a7669a3fe41d/image.jpg",
+    "floorArea": null,
+    "furnished": "",
+    "hasStudy": true,
+    "inspectionTimes": [],
+    "listingNbn": "nbn FTTB",
+    "listingFloorPlan": "https://i2.au.reastatic.net/original/cee825725005f65b385f6549ca38d55213e55909f39bcbe8b8e9a7669a3fe41d/image.jpg",
+    "checklist": [
+      {
+        "key": "available_timeframe",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "unfurnished",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "bedrooms_study",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing layout meets 3 bedrooms, or 2 bedrooms plus 1 study."
+      },
+      {
+        "key": "two_bathrooms",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing shows 2 bathrooms."
+      },
+      {
+        "key": "bathtub",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a bathtub."
+      },
+      {
+        "key": "air_conditioning",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions air conditioning."
+      },
+      {
+        "key": "master_king",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "living_furniture",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "internal_laundry",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions laundry."
+      },
+      {
+        "key": "washer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dryer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dishwasher",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a dishwasher."
+      },
+      {
+        "key": "natural_light",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "orientation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "indoor_plants",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "outdoor_space",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a balcony, courtyard or garden."
+      },
+      {
+        "key": "outdoor_sunlight",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "privacy",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_mould",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_smells",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ventilation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "water_pressure",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "noise",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "windows_doors",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "power_outlets",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ac_coverage",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "pool",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a pool."
+      },
+      {
+        "key": "secure_access",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "parcel_location",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "lift_moving",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_construction",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "amenities",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "neighbourhood",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      }
+    ],
+    "metrics": [
+      {
+        "key": "weekly_rent",
+        "value": "1150",
+        "source": null
+      },
+      {
+        "key": "floor_area",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "availability",
+        "value": "Available now",
+        "source": null
+      },
+      {
+        "key": "lease_duration",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "parking_slots",
+        "value": "1",
+        "source": null
+      },
+      {
+        "key": "master_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "second_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "study_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "wardrobe",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "kitchen_space",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "storage",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "outdoor_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "orientation",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "cleanliness",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "nbn",
+        "value": "Available",
+        "source": null
+      }
+    ]
+  },
+  {
+    "id": "17b5b2baa6be93feed522c7042b306b7",
+    "address": "117/54 Rosebery Avenue, Rosebery, NSW 2018",
+    "floorPlanUrl": "",
+    "floorArea": null,
+    "furnished": "",
+    "hasStudy": true,
+    "inspectionTimes": [],
+    "listingNbn": "",
+    "listingFloorPlan": "",
+    "checklist": [
+      {
+        "key": "available_timeframe",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "unfurnished",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "bedrooms_study",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing layout meets 3 bedrooms, or 2 bedrooms plus 1 study."
+      },
+      {
+        "key": "two_bathrooms",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing shows 2 bathrooms."
+      },
+      {
+        "key": "bathtub",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a bathtub."
+      },
+      {
+        "key": "air_conditioning",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions air conditioning."
+      },
+      {
+        "key": "master_king",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "living_furniture",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "internal_laundry",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "washer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dryer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dishwasher",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "natural_light",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "orientation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "indoor_plants",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "outdoor_space",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "outdoor_sunlight",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "privacy",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_mould",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_smells",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ventilation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "water_pressure",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "noise",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "windows_doors",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "power_outlets",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ac_coverage",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "pool",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a pool."
+      },
+      {
+        "key": "secure_access",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "parcel_location",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "lift_moving",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_construction",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "amenities",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "neighbourhood",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      }
+    ],
+    "metrics": [
+      {
+        "key": "weekly_rent",
+        "value": "1100",
+        "source": null
+      },
+      {
+        "key": "floor_area",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "availability",
+        "value": "Available now",
+        "source": null
+      },
+      {
+        "key": "lease_duration",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "parking_slots",
+        "value": "1",
+        "source": null
+      },
+      {
+        "key": "master_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "second_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "study_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "wardrobe",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "kitchen_space",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "storage",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "outdoor_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "orientation",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "cleanliness",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "nbn",
+        "value": "Available",
+        "source": null
+      }
+    ]
+  },
+  {
+    "id": "43cef19d71d4d9f5e87faec892528788",
+    "address": "112/19 Grandstand Parade, Zetland, NSW 2017",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/5c048f0e8abb831864a6e5a493f181e6e3071000fecda9b0c6d82510e7ee75bb/image.jpg",
+    "floorArea": null,
+    "furnished": "unfurnished",
+    "hasStudy": true,
+    "inspectionTimes": [
+      "Sat 2 Jan 5:30 pm - 5:40 pm"
+    ],
+    "listingNbn": "",
+    "listingFloorPlan": "https://i2.au.reastatic.net/original/5c048f0e8abb831864a6e5a493f181e6e3071000fecda9b0c6d82510e7ee75bb/image.jpg",
+    "checklist": [
+      {
+        "key": "available_timeframe",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "unfurnished",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing states unfurnished."
+      },
+      {
+        "key": "bedrooms_study",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing layout meets 3 bedrooms, or 2 bedrooms plus 1 study."
+      },
+      {
+        "key": "two_bathrooms",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing shows 2 bathrooms."
+      },
+      {
+        "key": "bathtub",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a bathtub."
+      },
+      {
+        "key": "air_conditioning",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions air conditioning."
+      },
+      {
+        "key": "master_king",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "living_furniture",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "internal_laundry",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions laundry."
+      },
+      {
+        "key": "washer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dryer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dishwasher",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a dishwasher."
+      },
+      {
+        "key": "natural_light",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "orientation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "indoor_plants",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "outdoor_space",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a balcony, courtyard or garden."
+      },
+      {
+        "key": "outdoor_sunlight",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "privacy",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_mould",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_smells",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ventilation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "water_pressure",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "noise",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "windows_doors",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "power_outlets",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ac_coverage",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "pool",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "secure_access",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "parcel_location",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "lift_moving",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_construction",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "amenities",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "neighbourhood",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      }
+    ],
+    "metrics": [
+      {
+        "key": "weekly_rent",
+        "value": "1100",
+        "source": null
+      },
+      {
+        "key": "floor_area",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "availability",
+        "value": "Available now",
+        "source": null
+      },
+      {
+        "key": "lease_duration",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "parking_slots",
+        "value": "1",
+        "source": null
+      },
+      {
+        "key": "master_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "second_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "study_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "wardrobe",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "kitchen_space",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "storage",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "outdoor_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "orientation",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "cleanliness",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "nbn",
+        "value": "Available",
+        "source": null
+      }
+    ]
+  },
+  {
+    "id": "8febbac2673555bb08271ced81107ae9",
+    "address": "4/3 Hill Street, Marrickville, NSW 2204",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/d9c9ca3a1d0af61e5f9323e413fa949be00fc75351883c1a0cff420e2a67ea64/floorplan1.jpg",
+    "floorArea": null,
+    "furnished": "",
+    "hasStudy": null,
+    "inspectionTimes": [
+      "Wed 13 Jan 4:00 pm - 4:15 pm"
+    ],
+    "listingNbn": "nbn HFC",
+    "listingFloorPlan": "https://i2.au.reastatic.net/original/d9c9ca3a1d0af61e5f9323e413fa949be00fc75351883c1a0cff420e2a67ea64/floorplan1.jpg",
+    "checklist": [
+      {
+        "key": "available_timeframe",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "unfurnished",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "bedrooms_study",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing layout meets 3 bedrooms, or 2 bedrooms plus 1 study."
+      },
+      {
+        "key": "two_bathrooms",
+        "status": "FAIL",
+        "source": "listing",
+        "note": "Listing shows 1 bathroom(s)."
+      },
+      {
+        "key": "bathtub",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a bathtub."
+      },
+      {
+        "key": "air_conditioning",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions air conditioning."
+      },
+      {
+        "key": "master_king",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "living_furniture",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "internal_laundry",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions laundry."
+      },
+      {
+        "key": "washer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dryer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dishwasher",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "natural_light",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "orientation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "indoor_plants",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "outdoor_space",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a balcony, courtyard or garden."
+      },
+      {
+        "key": "outdoor_sunlight",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "privacy",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_mould",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_smells",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ventilation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "water_pressure",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "noise",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "windows_doors",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "power_outlets",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ac_coverage",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "pool",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "secure_access",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "parcel_location",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "lift_moving",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_construction",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "amenities",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "neighbourhood",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      }
+    ],
+    "metrics": [
+      {
+        "key": "weekly_rent",
+        "value": "900",
+        "source": null
+      },
+      {
+        "key": "floor_area",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "availability",
+        "value": "Available now",
+        "source": null
+      },
+      {
+        "key": "lease_duration",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "parking_slots",
+        "value": "1",
+        "source": null
+      },
+      {
+        "key": "master_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "second_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "study_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "wardrobe",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "kitchen_space",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "storage",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "outdoor_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "orientation",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "cleanliness",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "nbn",
+        "value": "Available",
+        "source": null
+      }
+    ]
+  },
+  {
+    "id": "214d30326702cdb2a31628123dee90f4",
+    "address": "179/629 Gardeners Road, Mascot, NSW 2020",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/2b34424500bb22f7841b843e091193d490571c3b3598d7f9b85185ab74ad0a4c/image.jpg",
+    "floorArea": null,
+    "furnished": "",
+    "hasStudy": true,
+    "inspectionTimes": [],
+    "listingNbn": "nbn FTTP",
+    "listingFloorPlan": "https://i2.au.reastatic.net/original/2b34424500bb22f7841b843e091193d490571c3b3598d7f9b85185ab74ad0a4c/image.jpg",
+    "checklist": [
+      {
+        "key": "available_timeframe",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "unfurnished",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "bedrooms_study",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing layout meets 3 bedrooms, or 2 bedrooms plus 1 study."
+      },
+      {
+        "key": "two_bathrooms",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing shows 2 bathrooms."
+      },
+      {
+        "key": "bathtub",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a bathtub."
+      },
+      {
+        "key": "air_conditioning",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions air conditioning."
+      },
+      {
+        "key": "master_king",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "living_furniture",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "internal_laundry",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions laundry."
+      },
+      {
+        "key": "washer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dryer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dishwasher",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a dishwasher."
+      },
+      {
+        "key": "natural_light",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "orientation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "indoor_plants",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "outdoor_space",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a balcony, courtyard or garden."
+      },
+      {
+        "key": "outdoor_sunlight",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "privacy",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_mould",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_smells",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ventilation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "water_pressure",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "noise",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "windows_doors",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "power_outlets",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ac_coverage",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "pool",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "secure_access",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "parcel_location",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "lift_moving",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_construction",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "amenities",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "neighbourhood",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      }
+    ],
+    "metrics": [
+      {
+        "key": "weekly_rent",
+        "value": "1085",
+        "source": null
+      },
+      {
+        "key": "floor_area",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "availability",
+        "value": "Available now",
+        "source": null
+      },
+      {
+        "key": "lease_duration",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "parking_slots",
+        "value": "2",
+        "source": null
+      },
+      {
+        "key": "master_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "second_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "study_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "wardrobe",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "kitchen_space",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "storage",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "outdoor_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "orientation",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "cleanliness",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "nbn",
+        "value": "Available",
+        "source": null
+      }
+    ]
+  },
+  {
+    "id": "a24eadc9d1eb4a776e84b172a3acaa06",
+    "address": "3C 134A O'Riordan Street, Mascot, NSW 2020",
+    "floorPlanUrl": "https://i2.au.reastatic.net/4064x1872-resize,r=33,g=40,b=46/5c048f0e8abb831864a6e5a493f181e6e3071000fecda9b0c6d82510e7ee75bb/image.jpg",
+    "floorArea": 92,
+    "furnished": "",
+    "hasStudy": true,
+    "inspectionTimes": [
+      "Mon 4 Jan 4:00 pm - 4:15 pm"
+    ],
+    "listingNbn": "",
+    "listingFloorPlan": "",
+    "checklist": [
+      {
+        "key": "available_timeframe",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "unfurnished",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "bedrooms_study",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing layout meets 3 bedrooms, or 2 bedrooms plus 1 study."
+      },
+      {
+        "key": "two_bathrooms",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing shows 2 bathrooms."
+      },
+      {
+        "key": "bathtub",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "air_conditioning",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions air conditioning."
+      },
+      {
+        "key": "master_king",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "living_furniture",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "internal_laundry",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions laundry."
+      },
+      {
+        "key": "washer",
+        "status": "FAIL",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "dryer",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a dryer."
+      },
+      {
+        "key": "dishwasher",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a dishwasher."
+      },
+      {
+        "key": "natural_light",
+        "status": "FAIL",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "orientation",
+        "status": "FAIL",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "indoor_plants",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "outdoor_space",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a balcony, courtyard or garden."
+      },
+      {
+        "key": "outdoor_sunlight",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "privacy",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "no_mould",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "no_smells",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "ventilation",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "water_pressure",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "noise",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "windows_doors",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "power_outlets",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "ac_coverage",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "pool",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a pool."
+      },
+      {
+        "key": "secure_access",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "parcel_location",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "lift_moving",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "no_construction",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "amenities",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "neighbourhood",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      }
+    ],
+    "metrics": [
+      {
+        "key": "weekly_rent",
+        "value": "1200",
+        "source": null
+      },
+      {
+        "key": "floor_area",
+        "value": "92",
+        "source": null
+      },
+      {
+        "key": "availability",
+        "value": "Available 02 Jan 2027",
+        "source": null
+      },
+      {
+        "key": "lease_duration",
+        "value": "12",
+        "source": null
+      },
+      {
+        "key": "parking_slots",
+        "value": "1",
+        "source": null
+      },
+      {
+        "key": "master_dims",
+        "value": "Medium",
+        "source": null
+      },
+      {
+        "key": "second_dims",
+        "value": "Large",
+        "source": null
+      },
+      {
+        "key": "study_dims",
+        "value": "Standalone",
+        "source": null
+      },
+      {
+        "key": "wardrobe",
+        "value": "Medium",
+        "source": null
+      },
+      {
+        "key": "kitchen_space",
+        "value": "Medium",
+        "source": null
+      },
+      {
+        "key": "storage",
+        "value": "Storage cage",
+        "source": null
+      },
+      {
+        "key": "outdoor_dims",
+        "value": "Large",
+        "source": null
+      },
+      {
+        "key": "orientation",
+        "value": "South",
+        "source": null
+      },
+      {
+        "key": "cleanliness",
+        "value": "Medium",
+        "source": null
+      },
+      {
+        "key": "nbn",
+        "value": "Embedded",
+        "source": null
+      }
+    ]
+  },
+  {
+    "id": "533aa4434a0fa9a6133aa5cd54c11ab5",
+    "address": "3C/14 Defries Avenue, Zetland, NSW 2017",
+    "floorPlanUrl": "https://i2.au.reastatic.net/original/6c776cf3abfdeb777e63dbc680479a03bafcc899be8fd51ea0d984f616531ec3/image.jpg",
+    "floorArea": 125,
+    "furnished": "",
+    "hasStudy": null,
+    "inspectionTimes": [],
+    "listingNbn": "",
+    "listingFloorPlan": "https://i2.au.reastatic.net/original/6c776cf3abfdeb777e63dbc680479a03bafcc899be8fd51ea0d984f616531ec3/image.jpg",
+    "checklist": [
+      {
+        "key": "available_timeframe",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "unfurnished",
+        "status": "PASS",
+        "source": "inspection",
+        "note": ""
+      },
+      {
+        "key": "bedrooms_study",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing layout meets 3 bedrooms, or 2 bedrooms plus 1 study."
+      },
+      {
+        "key": "two_bathrooms",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing shows 2 bathrooms."
+      },
+      {
+        "key": "bathtub",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a bathtub."
+      },
+      {
+        "key": "air_conditioning",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions air conditioning."
+      },
+      {
+        "key": "master_king",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "living_furniture",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "internal_laundry",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions laundry."
+      },
+      {
+        "key": "washer",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "dryer",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a dryer."
+      },
+      {
+        "key": "dishwasher",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a dishwasher."
+      },
+      {
+        "key": "natural_light",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "orientation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "indoor_plants",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "outdoor_space",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a balcony, courtyard or garden."
+      },
+      {
+        "key": "outdoor_sunlight",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "privacy",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_mould",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_smells",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ventilation",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "water_pressure",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "noise",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "windows_doors",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "power_outlets",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "ac_coverage",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "pool",
+        "status": "PASS",
+        "source": "listing",
+        "note": "Listing mentions a pool."
+      },
+      {
+        "key": "secure_access",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "parcel_location",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "lift_moving",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "no_construction",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "amenities",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      },
+      {
+        "key": "neighbourhood",
+        "status": "UNKNOWN",
+        "source": "listing",
+        "note": ""
+      }
+    ],
+    "metrics": [
+      {
+        "key": "weekly_rent",
+        "value": "1350",
+        "source": null
+      },
+      {
+        "key": "floor_area",
+        "value": "125",
+        "source": null
+      },
+      {
+        "key": "availability",
+        "value": "Available 04 Jan 2027",
+        "source": null
+      },
+      {
+        "key": "lease_duration",
+        "value": "12",
+        "source": null
+      },
+      {
+        "key": "parking_slots",
+        "value": "1",
+        "source": null
+      },
+      {
+        "key": "master_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "second_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "study_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "wardrobe",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "kitchen_space",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "storage",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "outdoor_dims",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "orientation",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "cleanliness",
+        "value": "",
+        "source": null
+      },
+      {
+        "key": "nbn",
+        "value": "Available",
+        "source": null
+      }
+    ]
+  }
+]

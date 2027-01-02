@@ -55,6 +55,9 @@ func FactsToRental(r *models.Rental, facts models.ListingFacts) {
 	if facts.ImageURL != "" {
 		r.ImageURL = facts.ImageURL
 	}
+	if facts.FloorPlanURL != "" {
+		r.FloorPlanURL = facts.FloorPlanURL
+	}
 	if len(facts.InspectionTimes) > 0 {
 		r.InspectionTimes = append([]string{}, facts.InspectionTimes...)
 	}
@@ -79,14 +82,6 @@ func PrefillChecklist(items []models.ChecklistItem, rental models.Rental, facts 
 
 func listingStatus(key string, rental models.Rental, facts models.ListingFacts) (models.Status, string) {
 	switch key {
-	case "within_budget":
-		if rental.WeeklyRent == nil {
-			return models.StatusUnknown, ""
-		}
-		if *rental.WeeklyRent <= 1200 {
-			return models.StatusPass, fmt.Sprintf("Listing rent $%.0f/week.", *rental.WeeklyRent)
-		}
-		return models.StatusFail, fmt.Sprintf("Listing rent $%.0f/week exceeds $1,200.", *rental.WeeklyRent)
 	case "available_timeframe":
 		if strings.TrimSpace(rental.Availability) == "" {
 			return models.StatusUnknown, ""
@@ -122,8 +117,6 @@ func listingStatus(key string, rental models.Rental, facts models.ListingFacts) 
 		return boolFact(facts.HasBathtub, "Listing mentions a bathtub.", "Listing states there is no bathtub.")
 	case "air_conditioning":
 		return boolFact(facts.HasAirConditioning, "Listing mentions air conditioning.", "Listing states there is no air conditioning.")
-	case "secure_parking":
-		return boolFact(facts.HasSecureParking, "Listing mentions secure parking.", "Listing states there is no secure parking.")
 	case "internal_laundry":
 		return boolFact(facts.HasInternalLaundry, "Listing mentions laundry.", "")
 	case "washer":
@@ -136,10 +129,6 @@ func listingStatus(key string, rental models.Rental, facts models.ListingFacts) 
 		return boolFact(facts.HasPool, "Listing mentions a pool.", "Listing states there is no pool.")
 	case "outdoor_space":
 		return boolFact(facts.HasBalcony, "Listing mentions a balcony, courtyard or garden.", "")
-	case "nbn":
-		if facts.NBN != "" {
-			return models.StatusUnknown, facts.NBN + ". Confirm reliability at inspection."
-		}
 	case "amenities":
 		desc := strings.ToLower(rental.ListingDescription)
 		if strings.Contains(desc, "cafe") || strings.Contains(desc, "shop") || strings.Contains(desc, "park") {
@@ -167,19 +156,20 @@ func boolFact(v *bool, passNote, failNote string) (models.Status, string) {
 	return models.StatusFail, failNote
 }
 
-func PrefillMetrics(metrics []models.Metric, rental models.Rental) []models.Metric {
-	return prefillMetrics(metrics, rental, false)
+func PrefillMetrics(metrics []models.Metric, rental models.Rental, facts models.ListingFacts) []models.Metric {
+	return prefillMetrics(metrics, rental, facts, false)
 }
 
-func PrefillEmptyMetrics(metrics []models.Metric, rental models.Rental) []models.Metric {
-	return prefillMetrics(metrics, rental, true)
+func PrefillEmptyMetrics(metrics []models.Metric, rental models.Rental, facts models.ListingFacts) []models.Metric {
+	return prefillMetrics(metrics, rental, facts, true)
 }
 
-func prefillMetrics(metrics []models.Metric, rental models.Rental, onlyEmpty bool) []models.Metric {
+func prefillMetrics(metrics []models.Metric, rental models.Rental, facts models.ListingFacts, onlyEmpty bool) []models.Metric {
 	out := make([]models.Metric, len(metrics))
 	copy(out, metrics)
 	for i := range out {
-		if onlyEmpty && strings.TrimSpace(out[i].Value) != "" {
+		empty := strings.TrimSpace(out[i].Value) == ""
+		if onlyEmpty && !empty {
 			continue
 		}
 		switch out[i].Key {
@@ -199,7 +189,54 @@ func prefillMetrics(metrics []models.Metric, rental models.Rental, onlyEmpty boo
 			if rental.LeaseDuration != "" {
 				out[i].Value = rental.LeaseDuration
 			}
+		case "parking_slots":
+			if empty {
+				if slots := parkingSlotsValue(rental, facts); slots != "" {
+					out[i].Value = slots
+				}
+			}
+		case "study_dims":
+			if empty && noStudy(rental, facts) {
+				out[i].Value = "None"
+			}
+		case "nbn":
+			if empty && listingMentionsNBN(rental, facts) {
+				out[i].Value = "Available"
+			}
 		}
 	}
 	return out
+}
+
+func parkingSlotsValue(rental models.Rental, facts models.ListingFacts) string {
+	parking := rental.Parking
+	if parking == nil {
+		parking = facts.Parking
+	}
+	if parking == nil {
+		return ""
+	}
+	switch {
+	case *parking <= 0:
+		return "None"
+	case *parking < 2:
+		return "1"
+	default:
+		return "2"
+	}
+}
+
+func noStudy(rental models.Rental, facts models.ListingFacts) bool {
+	if rental.HasStudy != nil {
+		return !*rental.HasStudy
+	}
+	return facts.HasStudy != nil && !*facts.HasStudy
+}
+
+func listingMentionsNBN(rental models.Rental, facts models.ListingFacts) bool {
+	if strings.TrimSpace(facts.NBN) != "" {
+		return true
+	}
+	text := strings.ToLower(rental.ListingTitle + " " + rental.ListingDescription + " " + rental.RawExtract)
+	return strings.Contains(text, "nbn")
 }
