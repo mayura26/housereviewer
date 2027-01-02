@@ -45,7 +45,7 @@ Only realestate.com.au and domain.com.au URLs are accepted. If a site blocks the
 
 Missing facts stay `UNKNOWN`. They are never treated as a pass or a fail.
 
-The viewing board can switch between cards and a matrix. On a wide screen, click a card to preview that apartment in the right-hand pane. Use Open on the card, or Open dossier in the preview, to go to the full dossier. The matrix lists each property as a row so pass, fail, and unknown checklist marks are easy to scan. Scan view shows rank, rent, layout, area, outdoor space, parking slots, score, the essential requirements, and amenities including pool, washing machine, dryer, and dishwasher. All checklist view shows every checklist item.
+The viewing board can switch between cards and a matrix. On a wide screen, click a card to preview that apartment in the right-hand pane. Use Open on the card, or Open dossier in the preview, to go to the full dossier. The matrix lists each property as a row so pass, fail, and unknown checklist marks are easy to scan. Scan view shows rank, rent, layout, area, outdoor space, parking slots, score, the essential requirements, and amenities including pool, washing machine, dryer, and dishwasher. All checklist view shows every checklist item and the score. Click the Score header to sort highest first, then lowest first, then back to household rank order. Unscored properties stay last. Each checklist header has a small menu to keep any mix of Pass, Fail, and Unknown visible. Those column filters combine, and they stay in place when switching Scan and All checklist.
 
 The board can filter by inspection status: All, No, Contacted, Booked, or Complete. That filter works with the search box on both cards and matrix.
 

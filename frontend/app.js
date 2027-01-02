@@ -472,6 +472,62 @@ function groupedChecklist(items) {
   return sections;
 }
 
+const MARK_STATUSES = ["PASS", "FAIL", "UNKNOWN"];
+const MARK_STATUS_LABELS = { PASS: "Pass", FAIL: "Fail", UNKNOWN: "Unknown" };
+
+function checklistMarkStatus(status) {
+  return status === "PASS" || status === "FAIL" ? status : "UNKNOWN";
+}
+
+function defaultMarkFilter() {
+  return { PASS: true, FAIL: true, UNKNOWN: true };
+}
+
+function markFilterIsActive(filter) {
+  if (!filter) return false;
+  return MARK_STATUSES.some((status) => filter[status] === false);
+}
+
+function matrixMarkFiltersActive(filters) {
+  return Object.values(filters || {}).some((filter) => markFilterIsActive(filter));
+}
+
+function rowMatchesMarkFilters(row, filters) {
+  for (const [key, filter] of Object.entries(filters || {})) {
+    if (!markFilterIsActive(filter)) continue;
+    const status = checklistMarkStatus(checklistItem(row, key)?.status);
+    if (!filter[status]) return false;
+  }
+  return true;
+}
+
+function sortMatrixRows(rows, sort) {
+  if (sort !== "score-desc" && sort !== "score-asc") return rows || [];
+  return (rows || []).map((row, index) => ({ row, index })).sort((a, b) => {
+    const aScore = a.row.rental?.score;
+    const bScore = b.row.rental?.score;
+    const aMissing = aScore == null;
+    const bMissing = bScore == null;
+    if (aMissing && bMissing) return a.index - b.index;
+    if (aMissing) return 1;
+    if (bMissing) return -1;
+    if (aScore !== bScore) return sort === "score-desc" ? bScore - aScore : aScore - bScore;
+    return a.index - b.index;
+  }).map((entry) => entry.row);
+}
+
+function nextMatrixScoreSort(current) {
+  if (current === "score-desc") return "score-asc";
+  if (current === "score-asc") return null;
+  return "score-desc";
+}
+
+function matrixScoreSortLabel(sort) {
+  if (sort === "score-desc") return "Score, highest first";
+  if (sort === "score-asc") return "Score, lowest first";
+  return "Score, household rank order";
+}
+
 class HrApp extends HTMLElement {
   constructor() {
     super();
@@ -495,6 +551,9 @@ class HrApp extends HTMLElement {
       matrixMode: "scan",
       matrixRows: [],
       matrixError: "",
+      matrixScoreSort: null,
+      matrixMarkFilters: {},
+      matrixFilterOpen: null,
       pendingAction: null,
       booting: true,
       dossierDraft: null,
@@ -504,6 +563,11 @@ class HrApp extends HTMLElement {
     this.searchCaret = null;
     this.processKeyHandler = (e) => {
       if (e.key !== "Escape") return;
+      if (this.state.matrixFilterOpen) {
+        this.state.matrixFilterOpen = null;
+        this.render();
+        return;
+      }
       if (this.state.dossierDraft?.floorPlanView?.fullscreen) {
         this.setFloorPlanFullscreen(false);
         return;
@@ -511,10 +575,18 @@ class HrApp extends HTMLElement {
       this.closeProcessDialog();
     };
     this.floorPlanResizeHandler = () => this.applyFloorPlanView();
+    this.matrixFilterFocus = null;
+    this.matrixPointerHandler = (e) => {
+      if (!this.state.matrixFilterOpen) return;
+      if (e.target.closest?.(".matrix-table thead, #matrix-clear-filters, [data-matrix-filter], [data-matrix-filter-menu]")) return;
+      this.state.matrixFilterOpen = null;
+      if (this.state.view === "board" && this.state.boardLayout === "matrix") this.render();
+    };
   }
 
   async connectedCallback() {
     document.addEventListener("keydown", this.processKeyHandler);
+    document.addEventListener("pointerdown", this.matrixPointerHandler);
     window.addEventListener("resize", this.floorPlanResizeHandler);
     this.state.booting = true;
     this.state.pendingAction = { key: "boot", label: "Opening ledger" };
@@ -534,6 +606,7 @@ class HrApp extends HTMLElement {
   disconnectedCallback() {
     this.clearSearchTimer();
     document.removeEventListener("keydown", this.processKeyHandler);
+    document.removeEventListener("pointerdown", this.matrixPointerHandler);
     window.removeEventListener("resize", this.floorPlanResizeHandler);
     document.body.classList.remove("floor-plan-fullscreen");
   }
@@ -879,6 +952,7 @@ class HrApp extends HTMLElement {
     </div>`;
     this.bind();
     this.restoreSearchCaret();
+    this.restoreMatrixFilterFocus();
     this.focusProcessDialog();
   }
 
@@ -962,10 +1036,54 @@ class HrApp extends HTMLElement {
       return `<div class="panel loading-panel">${this.loadingPillHTML("matrix")}</div>`;
     }
     if (this.state.matrixError) return `<div class="panel" style="padding:18px">${escapeHTML(this.state.matrixError)}</div>`;
-    const visible = (this.state.matrixRows || []).filter((row) => rentalMatchesBoard(row.rental, this.state.searchQuery, this.state.statusFilter));
+    const searched = (this.state.matrixRows || []).filter((row) => rentalMatchesBoard(row.rental, this.state.searchQuery, this.state.statusFilter));
     if (!this.state.rentals.length) return `<div class="panel" style="padding:18px">No apartments yet. Add a listing URL to start the dossier.</div>`;
-    if (!visible.length) return `<div class="panel" style="padding:18px">No apartments match this search.</div>`;
-    return this.state.matrixMode === "full" ? this.fullMatrixHTML(visible) : this.scanMatrixHTML(visible);
+    if (!searched.length) return `<div class="panel" style="padding:18px">No apartments match this search.</div>`;
+    const visible = sortMatrixRows(searched.filter((row) => rowMatchesMarkFilters(row, this.state.matrixMarkFilters)), this.state.matrixScoreSort);
+    const filtersOn = matrixMarkFiltersActive(this.state.matrixMarkFilters);
+    const bar = filtersOn ? `<div class="matrix-filter-bar">
+      <span>Checklist filters on</span>
+      <button type="button" class="status-btn" id="matrix-clear-filters">Clear filters</button>
+    </div>` : "";
+    const empty = visible.length ? "" : `<div class="panel" style="padding:18px">No apartments match these checklist filters.</div>`;
+    const table = this.state.matrixMode === "full" ? this.fullMatrixHTML(visible) : this.scanMatrixHTML(visible);
+    return `${bar}${empty}${table}`;
+  }
+
+  matrixMarkFilter(key) {
+    return { ...defaultMarkFilter(), ...(this.state.matrixMarkFilters?.[key] || {}) };
+  }
+
+  matrixScoreHeadHTML(rowspan = 1) {
+    const sort = this.state.matrixScoreSort;
+    const indicator = sort === "score-desc" ? "↓" : sort === "score-asc" ? "↑" : "";
+    const ariaSort = sort === "score-desc" ? "descending" : sort === "score-asc" ? "ascending" : "none";
+    const span = rowspan > 1 ? ` rowspan="${rowspan}"` : "";
+    return `<th class="score-col"${span} aria-sort="${ariaSort}">
+      <button type="button" class="matrix-sort-btn${sort ? " active" : ""}" data-matrix-score-sort aria-label="${escapeHTML(matrixScoreSortLabel(sort))}">
+        <span>Score</span>
+        <span class="matrix-sort-ind" aria-hidden="true">${indicator}</span>
+      </button>
+    </th>`;
+  }
+
+  matrixMarkHeadHTML(key, label) {
+    const filter = this.matrixMarkFilter(key);
+    const active = markFilterIsActive(filter);
+    const open = this.state.matrixFilterOpen === key;
+    const menu = open ? `<div class="matrix-filter-menu" data-matrix-filter-menu="${escapeHTML(key)}" role="group" aria-label="Filter ${escapeHTML(label)}">
+      ${MARK_STATUSES.map((status) => `<label class="matrix-filter-option">
+        <input type="checkbox" data-matrix-mark="${escapeHTML(key)}" data-status="${status}" ${filter[status] ? "checked" : ""} />
+        <span>${MARK_STATUS_LABELS[status]}</span>
+      </label>`).join("")}
+    </div>` : "";
+    return `<th class="mark-head${active ? " is-filtered" : ""}${open ? " is-filter-open" : ""}">
+      <div class="matrix-head">
+        <span>${escapeHTML(label)}</span>
+        <button type="button" class="matrix-filter-btn${active ? " active" : ""}" data-matrix-filter="${escapeHTML(key)}" aria-expanded="${open ? "true" : "false"}" aria-label="Filter ${escapeHTML(label)}">▾</button>
+      </div>
+      ${menu}
+    </th>`;
   }
 
   scanMatrixHTML(rows) {
@@ -998,8 +1116,8 @@ class HrApp extends HTMLElement {
             <th>Internal area</th>
             <th>Outdoor space</th>
             <th>Parking</th>
-            ${SCAN_MARKS.map((col) => `<th>${escapeHTML(col.label)}</th>`).join("")}
-            <th>Score</th>
+            ${SCAN_MARKS.map((col) => this.matrixMarkHeadHTML(col.key, col.label)).join("")}
+            ${this.matrixScoreHeadHTML()}
           </tr>
         </thead>
         <tbody>${body}</tbody>
@@ -1008,10 +1126,10 @@ class HrApp extends HTMLElement {
   }
 
   fullMatrixHTML(rows) {
-    const template = rows[0]?.checklist || [];
+    const template = rows[0]?.checklist || this.state.matrixRows[0]?.checklist || [];
     const sections = groupedChecklist(template);
     const sectionHeads = sections.map((section) => `<th colspan="${section.items.length}">${escapeHTML(section.name)}</th>`).join("");
-    const itemHeads = sections.flatMap((section) => section.items.map((item) => `<th>${escapeHTML(item.label)}</th>`)).join("");
+    const itemHeads = sections.flatMap((section) => section.items.map((item) => this.matrixMarkHeadHTML(item.key, item.label))).join("");
     const body = rows.map((row) => {
       const rental = row.rental;
       const marks = sections.flatMap((section) => section.items.map((item) => {
@@ -1025,6 +1143,7 @@ class HrApp extends HTMLElement {
           <div class="meta">${escapeHTML(rental.suburb || rental.source || "")}</div>
         </td>
         ${marks}
+        <td>${rental.score == null ? "—" : Math.round(rental.score)}</td>
       </tr>`;
     }).join("");
     return `<div class="matrix-wrap panel">
@@ -1034,12 +1153,35 @@ class HrApp extends HTMLElement {
             <th class="sticky rank-col" rowspan="2">Rank</th>
             <th class="sticky property-col" rowspan="2">Property</th>
             ${sectionHeads}
+            ${this.matrixScoreHeadHTML(2)}
           </tr>
           <tr>${itemHeads}</tr>
         </thead>
         <tbody>${body}</tbody>
       </table>
     </div>`;
+  }
+
+  restoreMatrixFilterFocus() {
+    const focus = this.matrixFilterFocus;
+    if (!focus) return;
+    this.matrixFilterFocus = null;
+    const input = this.querySelector(`[data-matrix-mark="${CSS.escape(focus.key)}"][data-status="${CSS.escape(focus.status)}"]`);
+    input?.focus();
+  }
+
+  setMatrixMarkFilter(key, status, checked) {
+    const next = this.matrixMarkFilter(key);
+    next[status] = !!checked;
+    if (!markFilterIsActive(next)) {
+      const filters = { ...(this.state.matrixMarkFilters || {}) };
+      delete filters[key];
+      this.state.matrixMarkFilters = filters;
+    } else {
+      this.state.matrixMarkFilters = { ...(this.state.matrixMarkFilters || {}), [key]: next };
+    }
+    this.matrixFilterFocus = { key, status };
+    this.render();
   }
 
   addHTML() {
@@ -2004,7 +2146,33 @@ class HrApp extends HTMLElement {
     }));
     this.querySelectorAll("[data-matrix-mode]").forEach((btn) => btn.addEventListener("click", () => {
       this.state.matrixMode = btn.dataset.matrixMode;
+      this.state.matrixFilterOpen = null;
       this.render();
+    }));
+    this.querySelector("[data-matrix-score-sort]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.state.matrixScoreSort = nextMatrixScoreSort(this.state.matrixScoreSort);
+      this.state.matrixFilterOpen = null;
+      this.render();
+    });
+    this.querySelector("#matrix-clear-filters")?.addEventListener("click", () => {
+      this.state.matrixMarkFilters = {};
+      this.state.matrixFilterOpen = null;
+      this.render();
+    });
+    this.querySelectorAll("[data-matrix-filter]").forEach((btn) => btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const key = btn.dataset.matrixFilter;
+      this.state.matrixFilterOpen = this.state.matrixFilterOpen === key ? null : key;
+      this.render();
+    }));
+    this.querySelectorAll("[data-matrix-filter-menu]").forEach((menu) => {
+      menu.addEventListener("click", (e) => e.stopPropagation());
+      menu.addEventListener("pointerdown", (e) => e.stopPropagation());
+    });
+    this.querySelectorAll("[data-matrix-mark]").forEach((input) => input.addEventListener("change", () => {
+      this.setMatrixMarkFilter(input.dataset.matrixMark, input.dataset.status, input.checked);
     }));
     this.querySelectorAll(".matrix-table [data-open]").forEach((row) => {
       row.addEventListener("click", () => this.openRental(row.dataset.open));
