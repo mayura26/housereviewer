@@ -134,6 +134,78 @@ func (s *Store) DeleteFurniture(id string) error {
 	return s.dropFurniturePlacements(id)
 }
 
+func (s *Store) markFloorPlanStored(rental *models.Rental) error {
+	var n int
+	if err := s.DB.QueryRow(`SELECT COUNT(1) FROM floor_plan_images WHERE rental_id = ?`, rental.ID).Scan(&n); err != nil {
+		return err
+	}
+	rental.FloorPlanStored = n > 0
+	return nil
+}
+
+func (s *Store) markFloorPlanStoredList(rentals []models.Rental) error {
+	if len(rentals) == 0 {
+		return nil
+	}
+	rows, err := s.DB.Query(`SELECT rental_id FROM floor_plan_images`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	stored := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		stored[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range rentals {
+		rentals[i].FloorPlanStored = stored[rentals[i].ID]
+	}
+	return nil
+}
+
+func (s *Store) SaveFloorPlanImage(rentalID, contentType string, data []byte) error {
+	if _, err := s.GetRental(rentalID); err != nil {
+		return err
+	}
+	if len(data) == 0 {
+		return fmt.Errorf("floor plan image is empty")
+	}
+	ts := now()
+	tx, err := s.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO floor_plan_images (rental_id, content_type, data, updated_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(rental_id) DO UPDATE SET content_type=excluded.content_type, data=excluded.data, updated_at=excluded.updated_at`,
+		rentalID, contentType, data, ts); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE rentals SET floor_plan_url='', updated_at=? WHERE id=?`, ts, rentalID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) GetFloorPlanImage(rentalID string) (string, []byte, error) {
+	var contentType string
+	var data []byte
+	err := s.DB.QueryRow(`SELECT content_type, data FROM floor_plan_images WHERE rental_id = ?`, rentalID).Scan(&contentType, &data)
+	return contentType, data, err
+}
+
+func (s *Store) DeleteFloorPlanImage(rentalID string) error {
+	_, err := s.DB.Exec(`DELETE FROM floor_plan_images WHERE rental_id = ?`, rentalID)
+	return err
+}
+
 func (s *Store) SaveFloorPlan(rentalID, floorPlanURL string, layout models.FloorPlanLayout) error {
 	if _, err := s.GetRental(rentalID); err != nil {
 		return err

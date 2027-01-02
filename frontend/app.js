@@ -24,6 +24,20 @@ const api = {
   patchMetrics: (id, metrics) => api.req(`/api/rentals/${id}/metrics`, { method: "PATCH", body: JSON.stringify({ metrics }) }),
   saveDossier: (id, body) => api.req(`/api/rentals/${id}/dossier`, { method: "PATCH", body: JSON.stringify(body) }),
   saveFloorPlan: (id, body) => api.req(`/api/rentals/${id}/floorplan`, { method: "PATCH", body: JSON.stringify(body) }),
+  async uploadFloorPlan(id, file) {
+    const body = new FormData();
+    body.append("image", file);
+    const res = await fetch(`/api/rentals/${id}/floorplan-image`, {
+      method: "POST",
+      credentials: "same-origin",
+      body,
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : {};
+    if (!res.ok) throw new Error(data.error || "Request failed");
+    return data;
+  },
+  deleteFloorPlanImage: (id) => api.req(`/api/rentals/${id}/floorplan-image`, { method: "DELETE" }),
   furniture: () => api.req("/api/furniture"),
   createFurniture: (body) => api.req("/api/furniture", { method: "POST", body: JSON.stringify(body) }),
   deleteFurniture: (id) => api.req(`/api/furniture/${id}`, { method: "DELETE" }),
@@ -232,10 +246,19 @@ function floorPlanLayoutsEqual(a, b) {
   return JSON.stringify(cloneFloorPlanLayout(a)) === JSON.stringify(cloneFloorPlanLayout(b));
 }
 
+function storedFloorPlanSrc(rental) {
+  if (!rental?.id || !rental.floorPlanStored) return "";
+  return `/api/rentals/${encodeURIComponent(rental.id)}/floorplan-image?v=${encodeURIComponent(rental.updatedAt || "1")}`;
+}
+
+function floorPlanDisplaySrc(saved, inputUrl) {
+  const typed = (inputUrl || "").trim();
+  if (typed) return typed;
+  return storedFloorPlanSrc(saved) || saved?.floorPlanUrl || "";
+}
+
 function floorPlanSummary(rental, layout) {
-  if (!rental?.floorPlanUrl && !(layout && rental)) return "No plan stored";
-  const url = rental?.floorPlanUrl;
-  if (!url) return "No plan stored";
+  if (!rental?.floorPlanUrl && !rental?.floorPlanStored) return "No plan stored";
   const placements = layout?.placements || rental?.floorPlanLayout?.placements || [];
   const scaled = (layout?.calibration || rental?.floorPlanLayout?.calibration) ? "scaled" : "scale needed";
   return `${placements.length} piece${placements.length === 1 ? "" : "s"} · ${scaled}`;
@@ -255,6 +278,7 @@ function cloneDossierDraft(detail) {
     inspectionDate: detail.rental.inspectionDate || "",
     inspectionStatus: inspectionStatus(detail.rental),
     floorPlanUrl: detail.rental.floorPlanUrl || "",
+    floorPlanStored: !!detail.rental.floorPlanStored,
     floorPlanLayout: cloneFloorPlanLayout(detail.rental.floorPlanLayout),
     selectedPlacementId: null,
     calibrating: false,
@@ -534,6 +558,26 @@ class HrApp extends HTMLElement {
     });
   }
 
+  boardPreviewAvailable() {
+    return window.innerWidth >= 900;
+  }
+
+  async previewRental(id) {
+    if (!this.boardPreviewAvailable()) {
+      await this.openRental(id);
+      return;
+    }
+    if (id !== this.state.selectedId && !this.confirmLeaveDossier()) return;
+    if (id === this.state.selectedId && this.state.detail && this.state.view === "board") return;
+    await this.withPending("preview", "Loading preview", async () => {
+      this.state.selectedId = id;
+      this.state.detail = await api.rental(id);
+      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+      this.state.view = "board";
+      this.state.openDossierSections = [];
+    });
+  }
+
   async openRental(id) {
     if (id !== this.state.selectedId && !this.confirmLeaveDossier()) return;
     await this.withPending("open", "Opening dossier", async () => {
@@ -609,6 +653,7 @@ class HrApp extends HTMLElement {
         inspectionDate: draft.inspectionDate,
         inspectionStatus: inspectionStatus({ inspectionStatus: draft.inspectionStatus }),
         floorPlanUrl: draft.floorPlanUrl || "",
+        floorPlanStored: !!detail.rental.floorPlanStored,
         floorPlanLayout: cloneFloorPlanLayout(draft.floorPlanLayout),
       },
       metrics: draft.metrics,
@@ -746,7 +791,9 @@ class HrApp extends HTMLElement {
     const empty = this.state.rentals.length
       ? "No apartments match this search."
       : "No apartments yet. Add a listing URL to start the dossier.";
-    const cards = visible.map((r, i) => `<article class="card" role="button" tabindex="0" data-open="${r.id}" style="animation-delay:${i * 40}ms">
+    const cards = visible.map((r, i) => {
+      const selectedCard = this.state.selectedId === r.id ? " selected" : "";
+      return `<article class="card${selectedCard}" tabindex="0" data-preview="${escapeHTML(r.id)}" aria-current="${this.state.selectedId === r.id ? "true" : "false"}" style="animation-delay:${i * 40}ms">
       <div class="card-main">
         ${listingPhoto(r, "card-photo")}
         <div class="row" style="justify-content:space-between;flex:1">
@@ -760,10 +807,14 @@ class HrApp extends HTMLElement {
           ${stamp(r.score, r.scoreProvisional)}
         </div>
       </div>
+      <div class="card-actions">
+        <button type="button" class="btn secondary" data-open="${escapeHTML(r.id)}" ${this.disabledAttr()}>Open</button>
+      </div>
       <div class="chips">${chips(r)}</div>
-    </article>`).join("") || `<div class="panel" style="padding:18px">${empty}</div>`;
+    </article>`;
+    }).join("") || `<div class="panel" style="padding:18px">${empty}</div>`;
 
-    const selected = this.state.detail ? this.dossierInner(this.state.detail) : `<div class="panel" style="padding:18px">Select an apartment to read the flags, checklist, and score.</div>`;
+    const selected = this.state.detail ? this.dossierInner(this.state.detail, { preview: true }) : `<div class="panel" style="padding:18px">Click a property to preview it here.</div>`;
     const matrix = this.state.boardLayout === "matrix";
     const busy = this.state.processRun?.running || this.pendingBusy() ? "disabled" : "";
     return `<div class="board-toolbar">
@@ -771,7 +822,7 @@ class HrApp extends HTMLElement {
           <h2>Viewing board</h2>
           <div class="row">
             <button class="btn" id="process-all" ${busy}>Process all</button>
-            ${this.loadingPillHTML("process-all", "open", "rank")}
+            ${this.loadingPillHTML("process-all", "open", "preview", "rank")}
           </div>
         </div>
         <div class="board-view-toggle" role="group" aria-label="Board layout">
@@ -920,7 +971,8 @@ class HrApp extends HTMLElement {
     const draft = this.state.dossierDraft;
     const useDraft = !!draft && draft.rentalId === saved.id;
     const layout = cloneFloorPlanLayout((useDraft ? draft.floorPlanLayout : null) || rental.floorPlanLayout);
-    const url = (useDraft ? draft.floorPlanUrl : "") || rental.floorPlanUrl || "";
+    const inputUrl = useDraft ? (draft.floorPlanUrl || "") : (saved.floorPlanUrl || "");
+    const url = floorPlanDisplaySrc(saved, inputUrl);
     const furniture = this.state.furniture || [];
     const selected = layout.placements.find((item) => item.id === (useDraft ? draft.selectedPlacementId : null)) || null;
     const calibrating = useDraft && !!draft.calibrating;
@@ -942,19 +994,29 @@ class HrApp extends HTMLElement {
     const line = cal ? `<line x1="${cal.x1 * 100}%" y1="${cal.y1 * 100}%" x2="${cal.x2 * 100}%" y2="${cal.y2 * 100}%"></line>` : (
       points.length === 2 ? `<line x1="${points[0].x * 100}%" y1="${points[0].y * 100}%" x2="${points[1].x * 100}%" y2="${points[1].y * 100}%"></line>` : ""
     );
+    const storedNotice = saved.floorPlanStored && !inputUrl
+      ? `<p class="notice">This floor plan is stored in the app. Upload or paste another image to replace it, or save a listing image URL.</p>`
+      : "";
     const stage = url ? `<div class="floor-plan-stage${calibrating ? " calibrating" : ""}" id="floor-plan-stage">
       <img class="floor-plan-image" src="${escapeHTML(url)}" alt="Floor plan for ${escapeHTML(rental.address || rental.listingTitle || "this apartment")}" referrerpolicy="no-referrer" />
       <svg class="floor-plan-scale" viewBox="0 0 100 100" preserveAspectRatio="none">${line}</svg>
       ${blobs}
-    </div>` : `<p class="notice">No floor plan is stored yet. Paste an image URL from the listing or a historical listing.</p>`;
+    </div>` : `<p class="notice">No floor plan is stored yet. Paste a listing image URL, upload a file, or paste a copied image.</p>`;
     const scaleHint = layout.calibration
       ? `Scale set from a ${layout.calibration.metres} m measurement.`
       : "Scale is unknown. Draw a line on a wall you have measured, then enter that length in metres.";
     return this.dossierCard("floor-plan", "Floor plan", floorPlanSummary(saved, saved.floorPlanLayout), `
       <p class="meta">${scaleHint} Furniture sizes use width × depth.</p>
       <label class="metric">Floor plan image URL
-        <input id="floor-plan-url" type="url" value="${escapeHTML(url)}" placeholder="https://i2.au.reastatic.net/..." ${this.disabledAttr()} />
+        <input id="floor-plan-url" type="url" value="${escapeHTML(inputUrl)}" placeholder="https://i2.au.reastatic.net/..." ${this.disabledAttr()} />
       </label>
+      <div class="floor-plan-upload">
+        <label class="metric">Upload or paste a copied image
+          <input id="floor-plan-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" ${this.disabledAttr()} />
+        </label>
+        <button type="button" class="btn secondary" id="floor-plan-clear" ${this.disabledAttr() || !url ? "disabled" : ""}>Remove floor plan</button>
+      </div>
+      ${storedNotice}
       ${stage}
       <div class="floor-plan-toolbar">
         <button type="button" class="btn secondary" id="floor-plan-calibrate" ${this.disabledAttr()}>${calibrating ? "Cancel scale" : "Set scale"}</button>
@@ -990,10 +1052,13 @@ class HrApp extends HTMLElement {
     return this.dossierInner(this.state.detail);
   }
 
-  dossierInner(detail) {
+  dossierInner(detail, options = {}) {
     const view = this.dossierViewDetail() || detail;
     const r = view.rental;
     const saved = detail.rental;
+    const previewOpen = options.preview
+      ? `<div class="row preview-open"><button type="button" class="btn" data-open="${escapeHTML(saved.id)}" ${this.disabledAttr()}>Open dossier</button></div>`
+      : "";
     const unmet = (detail.flags || []).filter((f) => f.type === "unmet");
     const missing = (detail.flags || []).filter((f) => f.type === "missing");
     const grouped = groupedChecklist(view.checklist);
@@ -1050,6 +1115,7 @@ class HrApp extends HTMLElement {
     </form>` : "";
 
     return `<article class="dossier" data-rental-id="${escapeHTML(saved.id)}">
+      ${previewOpen}
       ${listingPhoto(r, "dossier-photo")}
       <div class="dossier-head">
         <div>
@@ -1299,6 +1365,18 @@ class HrApp extends HTMLElement {
       this.syncSaveButton();
     });
     this.querySelector("#floor-plan-url")?.addEventListener("change", () => this.render());
+    this.querySelector("#floor-plan-file")?.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) this.uploadFloorPlanFile(file);
+    });
+    this.querySelector("#floor-plan-clear")?.addEventListener("click", () => this.clearFloorPlan());
+    this.querySelector('[data-section="floor-plan"]')?.addEventListener("paste", (e) => {
+      const item = [...(e.clipboardData?.items || [])].find((entry) => entry.type.startsWith("image/"));
+      const file = item?.getAsFile();
+      if (!file) return;
+      e.preventDefault();
+      this.uploadFloorPlanFile(file);
+    });
     this.querySelector("#calibration-metres")?.addEventListener("input", (e) => {
       draft.calibrationMetres = e.target.value;
     });
@@ -1433,6 +1511,40 @@ class HrApp extends HTMLElement {
     });
   }
 
+  async uploadFloorPlanFile(file) {
+    if (!this.state.selectedId || this.pendingBusy() || !file) return;
+    this.captureDossierDraft();
+    const draft = this.state.dossierDraft;
+    await this.withPending("floor-plan", "Uploading floor plan", async () => {
+      this.state.detail = await api.uploadFloorPlan(this.state.selectedId, file);
+      if (draft?.floorPlanLayout) {
+        this.state.detail = await api.saveFloorPlan(this.state.selectedId, {
+          floorPlanUrl: "",
+          floorPlanLayout: cloneFloorPlanLayout(draft.floorPlanLayout),
+        });
+      }
+      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+      this.state.openDossierSections = [...new Set([...(this.state.openDossierSections || []), "floor-plan"])];
+      this.state.rentals = await api.rentals();
+    });
+  }
+
+  async clearFloorPlan() {
+    if (!this.state.selectedId || this.pendingBusy()) return;
+    this.captureDossierDraft();
+    const draft = this.state.dossierDraft;
+    await this.withPending("floor-plan", "Removing floor plan", async () => {
+      this.state.detail = await api.deleteFloorPlanImage(this.state.selectedId);
+      this.state.detail = await api.saveFloorPlan(this.state.selectedId, {
+        floorPlanUrl: "",
+        floorPlanLayout: cloneFloorPlanLayout(draft?.floorPlanLayout || this.state.detail.rental.floorPlanLayout),
+      });
+      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+      this.state.openDossierSections = [...new Set([...(this.state.openDossierSections || []), "floor-plan"])];
+      this.state.rentals = await api.rentals();
+    });
+  }
+
   bind() {
     this.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => this.setView(btn.dataset.view)));
     this.querySelector("#logout")?.addEventListener("click", async () => {
@@ -1448,9 +1560,22 @@ class HrApp extends HTMLElement {
       this.state.searchDraft = e.target.value;
       this.scheduleSearch();
     });
-    this.querySelectorAll("[data-open]").forEach((card) => card.addEventListener("click", (e) => {
-      if (e.target.closest("[data-rank-control]")) return;
-      this.openRental(card.dataset.open);
+    this.querySelectorAll("[data-preview]").forEach((card) => {
+      card.addEventListener("click", (e) => {
+        if (e.target.closest("[data-rank-control], [data-open]")) return;
+        this.previewRental(card.dataset.preview);
+      });
+      card.addEventListener("keydown", (e) => {
+        if (e.target.closest("[data-rank-control], [data-open]")) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          this.previewRental(card.dataset.preview);
+        }
+      });
+    });
+    this.querySelectorAll("button[data-open]").forEach((control) => control.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.openRental(control.dataset.open);
     }));
     this.querySelectorAll("[data-rank-control]").forEach((control) => {
       control.addEventListener("click", (e) => e.stopPropagation());

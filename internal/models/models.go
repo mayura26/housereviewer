@@ -73,6 +73,7 @@ type Rental struct {
 	ImageURL           string          `json:"imageUrl"`
 	InspectionTimes    []string        `json:"inspectionTimes"`
 	FloorPlanURL       string          `json:"floorPlanUrl"`
+	FloorPlanStored    bool            `json:"floorPlanStored"`
 	FloorPlanLayout    FloorPlanLayout `json:"floorPlanLayout"`
 	Notes              string          `json:"notes"`
 	Score              *float64        `json:"score"`

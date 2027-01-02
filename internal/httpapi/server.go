@@ -59,6 +59,9 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("PATCH /api/rentals/{id}/metrics", s.patchMetrics)
 	api.HandleFunc("PATCH /api/rentals/{id}/dossier", s.patchDossier)
 	api.HandleFunc("PATCH /api/rentals/{id}/floorplan", s.patchFloorPlan)
+	api.HandleFunc("GET /api/rentals/{id}/floorplan-image", s.getFloorPlanImage)
+	api.HandleFunc("POST /api/rentals/{id}/floorplan-image", s.putFloorPlanImage)
+	api.HandleFunc("DELETE /api/rentals/{id}/floorplan-image", s.deleteFloorPlanImage)
 	api.HandleFunc("GET /api/furniture", s.listFurniture)
 	api.HandleFunc("POST /api/furniture", s.createFurniture)
 	api.HandleFunc("PATCH /api/furniture/{id}", s.patchFurniture)
@@ -535,12 +538,14 @@ func (s *Server) patchFloorPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	floorPlanURL := rental.FloorPlanURL
+	replaceStoredImage := false
 	if body.FloorPlanURL != nil {
 		raw := strings.TrimSpace(*body.FloorPlanURL)
 		if raw == "" {
 			floorPlanURL = ""
 		} else if allowed, ok := listings.AllowedImageURL(raw); ok {
 			floorPlanURL = allowed
+			replaceStoredImage = true
 		} else {
 			writeError(w, http.StatusBadRequest, "floorPlanUrl is invalid")
 			return
@@ -551,6 +556,121 @@ func (s *Server) patchFloorPlan(w http.ResponseWriter, r *http.Request) {
 		layout = *body.FloorPlanLayout
 	}
 	if err := s.Store.SaveFloorPlan(id, floorPlanURL, layout); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if replaceStoredImage {
+		if err := s.Store.DeleteFloorPlanImage(id); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	detail, err := s.Store.GetDetail(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+const maxFloorPlanImageBytes = 8 << 20
+
+func floorPlanImageType(data []byte) (string, bool) {
+	switch http.DetectContentType(data) {
+	case "image/jpeg", "image/png", "image/gif", "image/webp":
+		return http.DetectContentType(data), true
+	default:
+		return "", false
+	}
+}
+
+func (s *Server) getFloorPlanImage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.Store.GetRental(id); err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	contentType, data, err := s.Store.GetFloorPlanImage(id)
+	if err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "floor plan image not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
+
+func (s *Server) putFloorPlanImage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, err := s.Store.GetRental(id); err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	} else if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxFloorPlanImageBytes+1024)
+	if err := r.ParseMultipartForm(maxFloorPlanImageBytes); err != nil {
+		writeError(w, http.StatusBadRequest, "floor plan image is too large or invalid")
+		return
+	}
+	file, _, err := r.FormFile("image")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "image file is required")
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxFloorPlanImageBytes+1))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "could not read floor plan image")
+		return
+	}
+	if len(data) == 0 || len(data) > maxFloorPlanImageBytes {
+		writeError(w, http.StatusBadRequest, "floor plan image is too large or invalid")
+		return
+	}
+	contentType, ok := floorPlanImageType(data)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "floor plan image must be a JPEG, PNG, WebP, or GIF")
+		return
+	}
+	if err := s.Store.SaveFloorPlanImage(id, contentType, data); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	detail, err := s.Store.GetDetail(id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, detail)
+}
+
+func (s *Server) deleteFloorPlanImage(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	rental, err := s.Store.GetRental(id)
+	if err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "rental not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := s.Store.DeleteFloorPlanImage(id); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := s.Store.SaveFloorPlan(id, "", rental.FloorPlanLayout); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}

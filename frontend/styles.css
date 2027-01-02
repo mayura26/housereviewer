@@ -186,6 +186,23 @@ textarea { min-height: 140px; resize: vertical; }
   animation: rise 0.45s ease both;
 }
 .card:hover { transform: translateY(-2px); }
+.card.selected {
+  outline: 2px solid var(--copper);
+  outline-offset: 0;
+}
+.card:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+.card-actions .btn {
+  padding: 8px 12px;
+}
+.preview-open { margin: 0 0 14px; }
 .card h3 { margin: 0 0 6px; font-size: 1.45rem; }
 .card-main {
   display: flex;
@@ -629,6 +646,14 @@ textarea { min-height: 140px; resize: vertical; }
   border-color: var(--moss);
   z-index: 2;
 }
+.floor-plan-upload {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: end;
+  margin: 8px 0 12px;
+}
+.floor-plan-upload .btn { margin-top: 0; }
 .floor-plan-toolbar {
   display: flex;
   flex-wrap: wrap;

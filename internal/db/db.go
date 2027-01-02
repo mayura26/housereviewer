@@ -144,6 +144,16 @@ func EnsureFloorPlanSchema(db *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("ensure furniture_items: %w", err)
 	}
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS floor_plan_images (
+  rental_id TEXT PRIMARY KEY,
+  content_type TEXT NOT NULL,
+  data BLOB NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (rental_id) REFERENCES rentals(id) ON DELETE CASCADE
+)`)
+	if err != nil {
+		return fmt.Errorf("ensure floor_plan_images: %w", err)
+	}
 	return nil
 }
 

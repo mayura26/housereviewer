@@ -122,6 +122,14 @@ CREATE TABLE IF NOT EXISTS furniture_items (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS floor_plan_images (
+  rental_id TEXT PRIMARY KEY,
+  content_type TEXT NOT NULL,
+  data BLOB NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (rental_id) REFERENCES rentals(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_checklist_rental ON checklist_items(rental_id);
 CREATE INDEX IF NOT EXISTS idx_metrics_rental ON metrics(rental_id);
 CREATE INDEX IF NOT EXISTS idx_flags_rental ON flags(rental_id);

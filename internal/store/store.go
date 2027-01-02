@@ -47,12 +47,25 @@ func (s *Store) ListRentals() ([]models.Rental, error) {
 	if out == nil {
 		out = []models.Rental{}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.markFloorPlanStoredList(out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (s *Store) GetRental(id string) (models.Rental, error) {
 	row := s.DB.QueryRow(`SELECT `+rentalColumns+` FROM rentals WHERE id = ?`, id)
-	return scanRental(row)
+	rental, err := scanRental(row)
+	if err != nil {
+		return rental, err
+	}
+	if err := s.markFloorPlanStored(&rental); err != nil {
+		return models.Rental{}, err
+	}
+	return rental, nil
 }
 
 func (s *Store) FindRentalByURL(urls ...string) (models.Rental, error) {
@@ -67,6 +80,9 @@ func (s *Store) FindRentalByURL(urls ...string) (models.Rental, error) {
 		row := s.DB.QueryRow(`SELECT `+rentalColumns+` FROM rentals WHERE url = ? ORDER BY updated_at DESC LIMIT 1`, rawURL)
 		rental, err := scanRental(row)
 		if err == nil {
+			if err := s.markFloorPlanStored(&rental); err != nil {
+				return models.Rental{}, err
+			}
 			return rental, nil
 		}
 		lastErr = err
@@ -808,6 +824,9 @@ func (s *Store) DeleteRental(id string) error {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM floor_plan_images WHERE rental_id = ?`, id); err != nil {
+		return err
+	}
 	res, err := tx.Exec(`DELETE FROM rentals WHERE id = ?`, id)
 	if err != nil {
 		return err

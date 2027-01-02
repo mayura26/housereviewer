@@ -115,7 +115,7 @@ Response `200` is an array of compact property summaries. Raw listing HTML and e
 
 Ranked properties are listed first, in household rank order (`1` is the top choice). Unranked properties follow, newest update first.
 
-Each summary includes `imageUrl`, `floorPlanUrl`, `inspectionTimes`, and `rank`:
+Each summary includes `imageUrl`, `floorPlanUrl`, `floorPlanStored`, `inspectionTimes`, and `rank`:
 
 ```json
 [
@@ -126,6 +126,7 @@ Each summary includes `imageUrl`, `floorPlanUrl`, `inspectionTimes`, and `rank`:
     "weeklyRent": 1150,
     "imageUrl": "https://i2.au.reastatic.net/800x600/aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
     "floorPlanUrl": "https://i2.au.reastatic.net/800x600/floorplan-aeefa7591d60360d09d0638c596816e62f8cf5359f43fa4bb2b44bccd64ac7db/image.jpg",
+    "floorPlanStored": false,
     "inspectionTimes": ["Sat 3 Jan 10:00 am - 10:15 am"],
     "rank": 1,
     "score": 82,
@@ -135,7 +136,7 @@ Each summary includes `imageUrl`, `floorPlanUrl`, `inspectionTimes`, and `rank`:
 ]
 ```
 
-`imageUrl` is the stored listing photo, or an empty string if none is stored. `floorPlanUrl` is the stored floor-plan image, or an empty string if none is stored. `inspectionTimes` is the listing open-for-inspection schedule as an array. It is `[]` when no times are stored. `inspectionTimes` is not the household booked `inspectionDate`. `rank` is the household preference rank, or `null` when the property is unranked. Rank is separate from the 0-100 inspection `score`.
+`imageUrl` is the stored listing photo, or an empty string if none is stored. `floorPlanUrl` is the stored listing floor-plan image URL, or an empty string if none is stored. `floorPlanStored` is `true` when a copied floor-plan image is stored in the database. A property can have a stored copy even when `floorPlanUrl` is empty. `inspectionTimes` is the listing open-for-inspection schedule as an array. It is `[]` when no times are stored. `inspectionTimes` is not the household booked `inspectionDate`. `rank` is the household preference rank, or `null` when the property is unranked. Rank is separate from the 0-100 inspection `score`.
 
 Call this before creating properties so you can skip or update listings that are already stored.
 
@@ -143,7 +144,7 @@ Call this before creating properties so you can skip or update listings that are
 
 Read one property, including checklist, metrics, flags, score if present, listing photo, inspection times, and household rank.
 
-`rental.imageUrl` is the stored listing photo URL, or an empty string if none is stored. `rental.floorPlanUrl` is the stored floor-plan image URL, or an empty string if none is stored. Furniture placement stays in the app and is not written by this API. `rental.inspectionTimes` is the listing open-for-inspection schedule. It is an array and is empty when no times are stored. These times come from the listing. They are not the household booked inspection date in `rental.inspectionDate`. `rental.inspectionStatus` is `no`, `contacted`, `booked`, or `complete`. `rental.rank` is the household preference rank. `1` is the top choice. `null` means unranked. Rank is separate from the 0-100 inspection score.
+`rental.imageUrl` is the stored listing photo URL, or an empty string if none is stored. `rental.floorPlanUrl` is the stored listing floor-plan image URL, or an empty string if none is stored. `rental.floorPlanStored` is `true` when a copied floor-plan image is stored in the database. Furniture placement stays in the app and is not written by this API. The ingest API still accepts listing image URLs only. Copied images are uploaded in the app. `rental.inspectionTimes` is the listing open-for-inspection schedule. It is an array and is empty when no times are stored. These times come from the listing. They are not the household booked inspection date in `rental.inspectionDate`. `rental.inspectionStatus` is `no`, `contacted`, `booked`, or `complete`. `rental.rank` is the household preference rank. `1` is the top choice. `null` means unranked. Rank is separate from the 0-100 inspection score.
 
 The checklist includes amenity items `pool`, `washer`, `dryer`, and `dishwasher`. If the listing does not state those facts, the items stay `UNKNOWN`. The checklist also includes `parcel_location` (`Suitable location for parcels`). That item is verified at inspection and stays `UNKNOWN` until then.
 
@@ -261,7 +262,7 @@ Update the same listing later by posting the same `url` again. Omitted fields do
 
 Structured values override facts extracted from `listingText` or a fetched page. Send `imageUrl`, `floorPlanUrl`, and `inspectionTimes` when you have them. If `listingText` is present, the server reads photo, floor plan, and inspection times from that text when they are not sent as fields. The server fetches the listing page only when `listingText`, `imageUrl`, and `floorPlanUrl` are all omitted.
 
-Omitted or empty `imageUrl` on update does not wipe a stored photo. Omitted or empty `floorPlanUrl` on update does not wipe a stored floor plan. Omitted or empty `inspectionTimes` on update does not wipe stored times. Send a new allowed `imageUrl` or `floorPlanUrl`, or a non-empty `inspectionTimes` array, to replace the stored values.
+Omitted or empty `imageUrl` on update does not wipe a stored photo. Omitted or empty `floorPlanUrl` on update does not wipe a stored floor plan or a stored copied image. Omitted or empty `inspectionTimes` on update does not wipe stored times. Send a new allowed `imageUrl` or `floorPlanUrl`, or a non-empty `inspectionTimes` array, to replace the stored values.
 
 Allowed `imageUrl` and `floorPlanUrl` hosts:
 
@@ -318,7 +319,7 @@ Create returns `201`. Update returns `200`.
 
 `created` is `true` for a new property and `false` when an existing URL was updated.
 
-The rental object includes `imageUrl`, `floorPlanUrl`, `inspectionTimes`, and `rank`. `inspectionTimes` is always an array. `rank` is `null` when the property is unranked.
+The rental object includes `imageUrl`, `floorPlanUrl`, `floorPlanStored`, `inspectionTimes`, and `rank`. `inspectionTimes` is always an array. `rank` is `null` when the property is unranked.
 
 Inspection answers already recorded in the app are preserved, including closed metric choices. This API can set household rank. It does not score properties, delete them, change inspection checklist answers, or write inspection metrics.
 
@@ -335,7 +336,7 @@ curl -sS -X PATCH "$BASE_URL/api/ingest/rentals/RENTAL_ID" \
 
 Send `{"rank":1}` to insert that property at rank 1 and shuffle the others down. Send `{"rank":null}` to clear the rank. `rank` is required.
 
-Response `200` is the same sanitized property detail as `GET /api/ingest/rentals/{id}`, including `imageUrl`, `floorPlanUrl`, `inspectionTimes`, and `rank`.
+Response `200` is the same sanitized property detail as `GET /api/ingest/rentals/{id}`, including `imageUrl`, `floorPlanUrl`, `floorPlanStored`, `inspectionTimes`, and `rank`.
 
 Unknown IDs return `404` with `{"error":"rental not found"}`.
 

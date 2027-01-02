@@ -84,6 +84,7 @@ type ingestRentalSummary struct {
 	InspectionStatus string   `json:"inspectionStatus"`
 	ImageURL         string   `json:"imageUrl"`
 	FloorPlanURL     string   `json:"floorPlanUrl"`
+	FloorPlanStored  bool     `json:"floorPlanStored"`
 	InspectionTimes  []string `json:"inspectionTimes"`
 	Notes            string   `json:"notes"`
 	Score            *float64 `json:"score"`
@@ -585,6 +586,7 @@ func summarizeRental(r models.Rental) ingestRentalSummary {
 		InspectionStatus: models.NormalizeInspectionStatus(r.InspectionStatus),
 		ImageURL:         r.ImageURL,
 		FloorPlanURL:     r.FloorPlanURL,
+		FloorPlanStored:  r.FloorPlanStored,
 		InspectionTimes:  inspectionTimesOrEmpty(r.InspectionTimes),
 		Notes:            r.Notes,
 		Score:            r.Score,

@@ -3,6 +3,9 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -1528,5 +1531,120 @@ func TestSessionFloorPlanAndFurniture(t *testing.T) {
 	}
 	if len(detail.Rental.FloorPlanLayout.Placements) != 1 || detail.Rental.FloorPlanLayout.Placements[0].FurnitureID != "queen-bed" {
 		t.Fatalf("expected queen bed placement, got %#v", detail.Rental.FloorPlanLayout.Placements)
+	}
+}
+
+func TestSessionFloorPlanImageUpload(t *testing.T) {
+	srv := testServer(t)
+	cookie := loginCookie(t, srv)
+	id := createSessionRental(t, srv, cookie, "https://www.realestate.com.au/property-apartment-nsw-zetland-89", "Uploaded floor plan apartment")
+
+	var pngBuf bytes.Buffer
+	if err := png.Encode(&pngBuf, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
+		t.Fatal(err)
+	}
+
+	unauth := httptest.NewRequest(http.MethodGet, "/api/rentals/"+id+"/floorplan-image", nil)
+	unauthRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(unauthRec, unauth)
+	if unauthRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected unauthenticated image read to fail, got %d", unauthRec.Code)
+	}
+
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("image", "plan.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(pngBuf.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	upload := httptest.NewRequest(http.MethodPost, "/api/rentals/"+id+"/floorplan-image", &body)
+	upload.Header.Set("Content-Type", writer.FormDataContentType())
+	upload.AddCookie(cookie)
+	uploadRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(uploadRec, upload)
+	if uploadRec.Code != http.StatusOK {
+		t.Fatalf("upload failed: %d %s", uploadRec.Code, uploadRec.Body.String())
+	}
+	var uploaded struct {
+		Rental struct {
+			FloorPlanURL    string `json:"floorPlanUrl"`
+			FloorPlanStored bool   `json:"floorPlanStored"`
+			Notes           string `json:"notes"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(uploadRec.Body.Bytes(), &uploaded); err != nil {
+		t.Fatal(err)
+	}
+	if !uploaded.Rental.FloorPlanStored || uploaded.Rental.FloorPlanURL != "" {
+		t.Fatalf("expected stored image with empty url, got %#v", uploaded.Rental)
+	}
+
+	imageReq := httptest.NewRequest(http.MethodGet, "/api/rentals/"+id+"/floorplan-image", nil)
+	imageReq.AddCookie(cookie)
+	imageRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(imageRec, imageReq)
+	if imageRec.Code != http.StatusOK {
+		t.Fatalf("image read failed: %d %s", imageRec.Code, imageRec.Body.String())
+	}
+	if imageRec.Header().Get("Content-Type") != "image/png" {
+		t.Fatalf("expected image/png, got %s", imageRec.Header().Get("Content-Type"))
+	}
+	if !bytes.Equal(imageRec.Body.Bytes(), pngBuf.Bytes()) {
+		t.Fatal("stored floor plan bytes did not match upload")
+	}
+
+	keep := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+id+"/floorplan", bytes.NewBufferString(`{"floorPlanUrl":"","floorPlanLayout":{"calibration":null,"placements":[]}}`))
+	keep.Header.Set("Content-Type", "application/json")
+	keep.AddCookie(cookie)
+	keepRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(keepRec, keep)
+	if keepRec.Code != http.StatusOK {
+		t.Fatalf("layout save failed: %d %s", keepRec.Code, keepRec.Body.String())
+	}
+	var kept struct {
+		Rental struct {
+			FloorPlanStored bool `json:"floorPlanStored"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(keepRec.Body.Bytes(), &kept); err != nil {
+		t.Fatal(err)
+	}
+	if !kept.Rental.FloorPlanStored {
+		t.Fatal("expected empty floorPlanUrl to keep the stored image")
+	}
+
+	replace := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+id+"/floorplan", bytes.NewBufferString(`{"floorPlanUrl":"https://i2.au.reastatic.net/800x600/floorplan-abc/image.jpg"}`))
+	replace.Header.Set("Content-Type", "application/json")
+	replace.AddCookie(cookie)
+	replaceRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(replaceRec, replace)
+	if replaceRec.Code != http.StatusOK {
+		t.Fatalf("url replace failed: %d %s", replaceRec.Code, replaceRec.Body.String())
+	}
+	var replaced struct {
+		Rental struct {
+			FloorPlanURL    string `json:"floorPlanUrl"`
+			FloorPlanStored bool   `json:"floorPlanStored"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(replaceRec.Body.Bytes(), &replaced); err != nil {
+		t.Fatal(err)
+	}
+	if replaced.Rental.FloorPlanURL == "" || replaced.Rental.FloorPlanStored {
+		t.Fatalf("expected listing url to replace stored image, got %#v", replaced.Rental)
+	}
+
+	missing := httptest.NewRequest(http.MethodGet, "/api/rentals/"+id+"/floorplan-image", nil)
+	missing.AddCookie(cookie)
+	missingRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(missingRec, missing)
+	if missingRec.Code != http.StatusNotFound {
+		t.Fatalf("expected stored image to be removed after url save, got %d", missingRec.Code)
 	}
 }
