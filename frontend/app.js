@@ -548,17 +548,19 @@ class HrApp extends HTMLElement {
   captureDossierDraft() {
     const draft = this.state.dossierDraft;
     if (!draft) return;
-    this.querySelectorAll("[data-metric]").forEach((input) => {
+    const dossier = this.querySelector(".dossier");
+    if (!dossier || dossier.dataset.rentalId !== draft.rentalId) return;
+    dossier.querySelectorAll("[data-metric]").forEach((input) => {
       const metric = (draft.metrics || []).find((item) => item.key === input.dataset.metric);
       if (metric) metric.value = input.value;
     });
-    const notes = this.querySelector("#notes");
+    const notes = dossier.querySelector("#notes");
     if (notes) draft.notes = notes.value;
-    const inspectionDate = this.querySelector("#inspection-date");
+    const inspectionDate = dossier.querySelector("#inspection-date");
     if (inspectionDate) draft.inspectionDate = inspectionDate.value;
-    const floorPlanUrl = this.querySelector("#floor-plan-url");
+    const floorPlanUrl = dossier.querySelector("#floor-plan-url");
     if (floorPlanUrl) draft.floorPlanUrl = floorPlanUrl.value.trim();
-    const calibrationMetres = this.querySelector("#calibration-metres");
+    const calibrationMetres = dossier.querySelector("#calibration-metres");
     if (calibrationMetres) draft.calibrationMetres = calibrationMetres.value;
   }
 
@@ -916,12 +918,13 @@ class HrApp extends HTMLElement {
 
   floorPlanCard(rental, saved) {
     const draft = this.state.dossierDraft;
-    const layout = cloneFloorPlanLayout(draft?.floorPlanLayout || rental.floorPlanLayout);
-    const url = draft?.floorPlanUrl || rental.floorPlanUrl || "";
+    const useDraft = !!draft && draft.rentalId === saved.id;
+    const layout = cloneFloorPlanLayout((useDraft ? draft.floorPlanLayout : null) || rental.floorPlanLayout);
+    const url = (useDraft ? draft.floorPlanUrl : "") || rental.floorPlanUrl || "";
     const furniture = this.state.furniture || [];
-    const selected = layout.placements.find((item) => item.id === draft?.selectedPlacementId) || null;
-    const calibrating = !!draft?.calibrating;
-    const points = draft?.calibrationPoints || [];
+    const selected = layout.placements.find((item) => item.id === (useDraft ? draft.selectedPlacementId : null)) || null;
+    const calibrating = useDraft && !!draft.calibrating;
+    const points = useDraft ? (draft.calibrationPoints || []) : [];
     const palette = furniture.map((item) => `<button type="button" class="furniture-chip" data-add-furniture="${escapeHTML(item.id)}" ${this.disabledAttr()}>
       <strong>${escapeHTML(item.name)}</strong>
       <span>${item.widthM} × ${item.depthM} m</span>
@@ -930,7 +933,7 @@ class HrApp extends HTMLElement {
     const blobs = layout.placements.map((placement) => {
       const item = furnitureById(furniture, placement.furnitureId);
       if (!item) return "";
-      const active = placement.id === draft?.selectedPlacementId ? " selected" : "";
+      const active = useDraft && placement.id === draft.selectedPlacementId ? " selected" : "";
       return `<button type="button" class="furniture-blob${active}" data-placement="${escapeHTML(placement.id)}" style="left:${placement.x * 100}%;top:${placement.y * 100}%;" ${this.disabledAttr()}>
         <span>${escapeHTML(item.name)}</span>
       </button>`;
@@ -956,7 +959,7 @@ class HrApp extends HTMLElement {
       <div class="floor-plan-toolbar">
         <button type="button" class="btn secondary" id="floor-plan-calibrate" ${this.disabledAttr()}>${calibrating ? "Cancel scale" : "Set scale"}</button>
         <label class="metric calibration-metres">Known length (m)
-          <input id="calibration-metres" type="number" min="0.1" max="100" step="0.1" value="${escapeHTML(draft?.calibrationMetres || "")}" ${this.disabledAttr()} />
+          <input id="calibration-metres" type="number" min="0.1" max="100" step="0.1" value="${escapeHTML((useDraft ? draft.calibrationMetres : rental.floorPlanLayout?.calibration?.metres) || "")}" ${this.disabledAttr()} />
         </label>
         <button type="button" class="btn" id="floor-plan-apply-scale" ${this.disabledAttr()}>Apply scale</button>
         <button type="button" class="btn secondary" id="floor-plan-rotate" ${this.disabledAttr() || !selected ? "disabled" : ""}>Rotate</button>
@@ -1046,7 +1049,7 @@ class HrApp extends HTMLElement {
       </div>
     </form>` : "";
 
-    return `<article class="dossier">
+    return `<article class="dossier" data-rental-id="${escapeHTML(saved.id)}">
       ${listingPhoto(r, "dossier-photo")}
       <div class="dossier-head">
         <div>
