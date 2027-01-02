@@ -191,6 +191,26 @@ func TestPatchInspectionStatus(t *testing.T) {
 		t.Fatalf("expected new rental to start with inspectionStatus no, got %q", created.Rental.InspectionStatus)
 	}
 
+	contactedReq := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID, bytes.NewBufferString(`{"inspectionStatus":"contacted"}`))
+	contactedReq.Header.Set("Content-Type", "application/json")
+	contactedReq.AddCookie(cookie)
+	contactedRec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(contactedRec, contactedReq)
+	if contactedRec.Code != http.StatusOK {
+		t.Fatalf("contacted patch failed: %d %s", contactedRec.Code, contactedRec.Body.String())
+	}
+	var contacted struct {
+		Rental struct {
+			InspectionStatus string `json:"inspectionStatus"`
+		} `json:"rental"`
+	}
+	if err := json.Unmarshal(contactedRec.Body.Bytes(), &contacted); err != nil {
+		t.Fatal(err)
+	}
+	if contacted.Rental.InspectionStatus != "contacted" {
+		t.Fatalf("expected patched detail to have inspectionStatus contacted, got %q", contacted.Rental.InspectionStatus)
+	}
+
 	patchReq := httptest.NewRequest(http.MethodPatch, "/api/rentals/"+created.Rental.ID, bytes.NewBufferString(`{"inspectionStatus":"complete"}`))
 	patchReq.Header.Set("Content-Type", "application/json")
 	patchReq.AddCookie(cookie)

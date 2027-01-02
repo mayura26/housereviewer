@@ -217,6 +217,7 @@ textarea { min-height: 140px; resize: vertical; }
 .chip.unmet { color: var(--rust); }
 .chip.missing { color: var(--slate); }
 .chip.pass { color: var(--moss); }
+.chip.contacted { color: var(--slate); }
 .chip.booked { color: var(--copper-deep); }
 .chip.complete { color: var(--moss); }
 .chip.rank { color: var(--copper-deep); }

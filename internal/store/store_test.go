@@ -179,6 +179,24 @@ func TestInspectionStatusSave(t *testing.T) {
 	if got.InspectionStatus != models.InspectionStatusComplete {
 		t.Fatalf("saved status = %q", got.InspectionStatus)
 	}
+	status = models.InspectionStatusContacted
+	if err := st.SaveDossier(rental.ID, nil, nil, nil, nil, &status); err != nil {
+		t.Fatal(err)
+	}
+	got, err = st.GetRental(rental.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.InspectionStatus != models.InspectionStatusContacted {
+		t.Fatalf("saved contacted status = %q", got.InspectionStatus)
+	}
+	var booked int
+	if err := st.DB.QueryRow(`SELECT inspection_booked FROM rentals WHERE id=?`, rental.ID).Scan(&booked); err != nil {
+		t.Fatal(err)
+	}
+	if booked != 0 {
+		t.Fatalf("contacted status should leave inspection_booked unset, got %d", booked)
+	}
 }
 
 func TestInspectionStatusMigration(t *testing.T) {

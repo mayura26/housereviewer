@@ -47,15 +47,24 @@ function studyLabel(rental) {
   return "study unknown";
 }
 
+const INSPECTION_STATUS_LABELS = {
+  all: "All",
+  no: "No",
+  contacted: "Contacted",
+  booked: "Booked",
+  complete: "Complete",
+};
+
 function inspectionStatus(rental) {
   const value = String(rental?.inspectionStatus || "no").toLowerCase();
-  if (value === "booked" || value === "complete") return value;
+  if (value === "contacted" || value === "booked" || value === "complete") return value;
   return "no";
 }
 
 function chips(rental) {
   const bits = [];
   const status = inspectionStatus(rental);
+  if (status === "contacted") bits.push(`<span class="chip contacted">Agent contacted</span>`);
   if (status === "booked") bits.push(`<span class="chip booked">Inspection booked</span>`);
   if (status === "complete") bits.push(`<span class="chip complete">Inspection complete</span>`);
   if (rental.unmetCount) bits.push(`<span class="chip unmet">${rental.unmetCount} unmet</span>`);
@@ -129,6 +138,7 @@ function metricsSummary(metrics) {
 function notesSummary(rental) {
   const bits = [];
   const status = inspectionStatus(rental);
+  if (status === "contacted") bits.push("contacted");
   if (status === "booked") bits.push("booked");
   if (status === "complete") bits.push("complete");
   if (rental.inspectionDate) bits.push("dated");
@@ -770,7 +780,7 @@ class HrApp extends HTMLElement {
           ${this.loadingPillHTML("matrix")}
         </div>
         <div class="board-status-filter" role="group" aria-label="Inspection status">
-          ${["all", "no", "booked", "complete"].map((status) => `<button type="button" class="status-btn ${this.state.statusFilter === status ? "active" : ""}" data-status-filter="${status}">${status === "all" ? "All" : status === "no" ? "No" : status === "booked" ? "Booked" : "Complete"}</button>`).join("")}
+          ${["all", "no", "contacted", "booked", "complete"].map((status) => `<button type="button" class="status-btn ${this.state.statusFilter === status ? "active" : ""}" data-status-filter="${status}">${INSPECTION_STATUS_LABELS[status]}</button>`).join("")}
         </div>
         <label class="board-search">
           <span>Search properties</span>
@@ -1075,6 +1085,7 @@ class HrApp extends HTMLElement {
           <span class="kicker">Inspection status</span>
           <div class="status-btns">
             <button class="status-btn unknown ${inspectionStatus(r) === "no" ? "active" : ""}" data-inspection-status="no" type="button" ${this.disabledAttr()}>No</button>
+            <button class="status-btn pass ${inspectionStatus(r) === "contacted" ? "active" : ""}" data-inspection-status="contacted" type="button" ${this.disabledAttr()}>Contacted</button>
             <button class="status-btn pass ${inspectionStatus(r) === "booked" ? "active" : ""}" data-inspection-status="booked" type="button" ${this.disabledAttr()}>Booked</button>
             <button class="status-btn pass ${inspectionStatus(r) === "complete" ? "active" : ""}" data-inspection-status="complete" type="button" ${this.disabledAttr()}>Complete</button>
           </div>

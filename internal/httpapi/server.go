@@ -895,7 +895,7 @@ func inspectionStatusFromBody(status *string, booked *bool) (*string, error) {
 	if status != nil {
 		value := strings.ToLower(strings.TrimSpace(*status))
 		if !models.ValidInspectionStatus(value) {
-			return nil, fmt.Errorf("inspection status must be no, booked, or complete")
+			return nil, fmt.Errorf("inspection status must be no, contacted, booked, or complete")
 		}
 		return &value, nil
 	}

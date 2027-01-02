@@ -7,14 +7,15 @@ const (
 	StatusFail    Status = "FAIL"
 	StatusUnknown Status = "UNKNOWN"
 
-	InspectionStatusNo       = "no"
-	InspectionStatusBooked   = "booked"
-	InspectionStatusComplete = "complete"
+	InspectionStatusNo        = "no"
+	InspectionStatusContacted = "contacted"
+	InspectionStatusBooked    = "booked"
+	InspectionStatusComplete  = "complete"
 )
 
 func NormalizeInspectionStatus(value string) string {
 	switch value {
-	case InspectionStatusBooked, InspectionStatusComplete:
+	case InspectionStatusContacted, InspectionStatusBooked, InspectionStatusComplete:
 		return value
 	default:
 		return InspectionStatusNo
@@ -23,7 +24,7 @@ func NormalizeInspectionStatus(value string) string {
 
 func ValidInspectionStatus(value string) bool {
 	switch value {
-	case InspectionStatusNo, InspectionStatusBooked, InspectionStatusComplete:
+	case InspectionStatusNo, InspectionStatusContacted, InspectionStatusBooked, InspectionStatusComplete:
 		return true
 	default:
 		return false
@@ -35,6 +36,15 @@ func InspectionStatusFromBooked(booked bool) string {
 		return InspectionStatusBooked
 	}
 	return InspectionStatusNo
+}
+
+func InspectionBookedFromStatus(status string) bool {
+	switch NormalizeInspectionStatus(status) {
+	case InspectionStatusBooked, InspectionStatusComplete:
+		return true
+	default:
+		return false
+	}
 }
 
 type Rental struct {

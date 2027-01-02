@@ -163,7 +163,7 @@ func (s *Store) SaveRental(r models.Rental) error {
 	times, _ := json.Marshal(normalizeInspectionTimes(r.InspectionTimes))
 	status := models.NormalizeInspectionStatus(r.InspectionStatus)
 	_, err := s.DB.Exec(`UPDATE rentals SET url=?, source=?, address=?, suburb=?, weekly_rent=?, bedrooms=?, bathrooms=?, parking=?, has_study=?, furnished=?, availability=?, lease_duration=?, floor_area=?, listing_title=?, listing_description=?, listing_json=?, raw_extract=?, scrape_status=?, scrape_error=?, inspection_date=?, inspection_booked=?, inspection_status=?, image_url=?, inspection_times=?, floor_plan_url=?, notes=?, score=?, score_provisional=?, unmet_count=?, missing_count=?, recommendation=?, strengths=?, concerns=?, updated_at=? WHERE id=?`,
-		r.URL, r.Source, r.Address, r.Suburb, r.WeeklyRent, r.Bedrooms, r.Bathrooms, r.Parking, boolPtrInt(r.HasStudy), r.Furnished, r.Availability, r.LeaseDuration, r.FloorArea, r.ListingTitle, r.ListingDescription, r.ListingJSON, r.RawExtract, r.ScrapeStatus, r.ScrapeError, r.InspectionDate, boolInt(status != models.InspectionStatusNo), status, r.ImageURL, string(times), r.FloorPlanURL, r.Notes, r.Score, boolInt(r.ScoreProvisional), r.UnmetCount, r.MissingCount, r.Recommendation, r.Strengths, r.Concerns, r.UpdatedAt, r.ID)
+		r.URL, r.Source, r.Address, r.Suburb, r.WeeklyRent, r.Bedrooms, r.Bathrooms, r.Parking, boolPtrInt(r.HasStudy), r.Furnished, r.Availability, r.LeaseDuration, r.FloorArea, r.ListingTitle, r.ListingDescription, r.ListingJSON, r.RawExtract, r.ScrapeStatus, r.ScrapeError, r.InspectionDate, boolInt(models.InspectionBookedFromStatus(status)), status, r.ImageURL, string(times), r.FloorPlanURL, r.Notes, r.Score, boolInt(r.ScoreProvisional), r.UnmetCount, r.MissingCount, r.Recommendation, r.Strengths, r.Concerns, r.UpdatedAt, r.ID)
 	return err
 }
 
@@ -518,7 +518,7 @@ func (s *Store) SaveDossier(rentalID string, metrics []models.Metric, items []mo
 		return err
 	}
 	if inspectionStatus != nil && !models.ValidInspectionStatus(*inspectionStatus) {
-		return fmt.Errorf("inspection status must be no, booked, or complete")
+		return fmt.Errorf("inspection status must be no, contacted, booked, or complete")
 	}
 	if err := s.updateMetricRows(rentalID, metrics); err != nil {
 		return err
@@ -674,7 +674,7 @@ func (s *Store) saveInspectionFields(rentalID string, notes, inspectionDate, ins
 	}
 	status := models.NormalizeInspectionStatus(rental.InspectionStatus)
 	_, err = s.DB.Exec(`UPDATE rentals SET notes=?, inspection_date=?, inspection_booked=?, inspection_status=?, updated_at=? WHERE id=?`,
-		rental.Notes, rental.InspectionDate, boolInt(status != models.InspectionStatusNo), status, now(), rentalID)
+		rental.Notes, rental.InspectionDate, boolInt(models.InspectionBookedFromStatus(status)), status, now(), rentalID)
 	return err
 }
 
