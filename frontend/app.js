@@ -268,6 +268,92 @@ function furnitureById(items, id) {
   return (items || []).find((item) => item.id === id) || null;
 }
 
+const FLOOR_PLAN_MIN_ZOOM = 1;
+const FLOOR_PLAN_MAX_ZOOM = 6;
+const FLOOR_PLAN_MIN_LINE = 0.008;
+
+function emptyFloorPlanView() {
+  return { zoom: 1, panX: 0, panY: 0, fullscreen: false };
+}
+
+function cloneFloorPlanView(view) {
+  const src = view || emptyFloorPlanView();
+  return {
+    zoom: clampFloorPlanZoom(Number(src.zoom) || 1),
+    panX: Number(src.panX) || 0,
+    panY: Number(src.panY) || 0,
+    fullscreen: !!src.fullscreen,
+  };
+}
+
+function clampFloorPlanZoom(zoom) {
+  return Math.max(FLOOR_PLAN_MIN_ZOOM, Math.min(FLOOR_PLAN_MAX_ZOOM, zoom));
+}
+
+function clampUnit(value) {
+  return Math.max(0, Math.min(1, value));
+}
+
+function calibrationAxisForPoints(a, b) {
+  return Math.abs((b?.x || 0) - (a?.x || 0)) >= Math.abs((b?.y || 0) - (a?.y || 0)) ? "h" : "v";
+}
+
+function snapDrawnCalibration(start, current) {
+  const axis = calibrationAxisForPoints(start, current);
+  if (axis === "h") {
+    return {
+      axis,
+      points: [
+        { x: clampUnit(start.x), y: clampUnit(start.y) },
+        { x: clampUnit(current.x), y: clampUnit(start.y) },
+      ],
+    };
+  }
+  return {
+    axis,
+    points: [
+      { x: clampUnit(start.x), y: clampUnit(start.y) },
+      { x: clampUnit(start.x), y: clampUnit(current.y) },
+    ],
+  };
+}
+
+function snapExistingCalibration(cal) {
+  const a = { x: cal.x1, y: cal.y1 };
+  const b = { x: cal.x2, y: cal.y2 };
+  const axis = calibrationAxisForPoints(a, b);
+  if (axis === "h") {
+    const y = clampUnit((a.y + b.y) / 2);
+    return { axis, points: [{ x: clampUnit(a.x), y }, { x: clampUnit(b.x), y }] };
+  }
+  const x = clampUnit((a.x + b.x) / 2);
+  return { axis, points: [{ x, y: clampUnit(a.y) }, { x, y: clampUnit(b.y) }] };
+}
+
+function calibrationLineLength(points) {
+  if (!points || points.length !== 2) return 0;
+  return Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y);
+}
+
+function calibrationLineMarkup(points, calibrating) {
+  if (!points || points.length !== 2) return "";
+  const line = `<line x1="${points[0].x * 100}%" y1="${points[0].y * 100}%" x2="${points[1].x * 100}%" y2="${points[1].y * 100}%"></line>`;
+  if (!calibrating) return line;
+  return `${line}<line class="floor-plan-scale-hit" x1="${points[0].x * 100}%" y1="${points[0].y * 100}%" x2="${points[1].x * 100}%" y2="${points[1].y * 100}%"></line>`;
+}
+
+function calibrationHandlesMarkup(points, calibrating) {
+  if (!calibrating || !points || points.length !== 2) return "";
+  return points.map((point, index) => `<button type="button" class="floor-plan-handle" data-handle="${index}" style="left:${point.x * 100}%;top:${point.y * 100}%;" aria-label="Scale handle ${index + 1}"></button>`).join("");
+}
+
+function visibleCalibrationPoints(layout, draft, calibrating) {
+  if (calibrating && (draft?.calibrationPoints || []).length === 2) return draft.calibrationPoints;
+  const cal = layout?.calibration;
+  if (!cal) return [];
+  return [{ x: cal.x1, y: cal.y1 }, { x: cal.x2, y: cal.y2 }];
+}
+
 function cloneDossierDraft(detail) {
   if (!detail?.rental) return null;
   return {
@@ -283,7 +369,9 @@ function cloneDossierDraft(detail) {
     selectedPlacementId: null,
     calibrating: false,
     calibrationPoints: [],
+    calibrationAxis: null,
     calibrationMetres: detail.rental.floorPlanLayout?.calibration?.metres || "",
+    floorPlanView: emptyFloorPlanView(),
   };
 }
 
@@ -415,12 +503,19 @@ class HrApp extends HTMLElement {
     this.searchTimer = null;
     this.searchCaret = null;
     this.processKeyHandler = (e) => {
-      if (e.key === "Escape") this.closeProcessDialog();
+      if (e.key !== "Escape") return;
+      if (this.state.dossierDraft?.floorPlanView?.fullscreen) {
+        this.setFloorPlanFullscreen(false);
+        return;
+      }
+      this.closeProcessDialog();
     };
+    this.floorPlanResizeHandler = () => this.applyFloorPlanView();
   }
 
   async connectedCallback() {
     document.addEventListener("keydown", this.processKeyHandler);
+    window.addEventListener("resize", this.floorPlanResizeHandler);
     this.state.booting = true;
     this.state.pendingAction = { key: "boot", label: "Opening ledger" };
     this.render();
@@ -439,6 +534,8 @@ class HrApp extends HTMLElement {
   disconnectedCallback() {
     this.clearSearchTimer();
     document.removeEventListener("keydown", this.processKeyHandler);
+    window.removeEventListener("resize", this.floorPlanResizeHandler);
+    document.body.classList.remove("floor-plan-fullscreen");
   }
 
   clearSearchTimer() {
@@ -521,7 +618,7 @@ class HrApp extends HTMLElement {
     this.state.furniture = await api.furniture();
     if (this.state.selectedId) {
       this.state.detail = await api.rental(this.state.selectedId);
-      this.state.dossierDraft = dirty && draft?.rentalId === this.state.selectedId ? draft : cloneDossierDraft(this.state.detail);
+      this.state.dossierDraft = dirty && draft?.rentalId === this.state.selectedId ? draft : this.adoptDossierDraft(this.state.detail);
     } else {
       this.state.dossierDraft = null;
     }
@@ -622,6 +719,15 @@ class HrApp extends HTMLElement {
     this.state.dossierDraft = this.state.detail ? cloneDossierDraft(this.state.detail) : null;
   }
 
+  adoptDossierDraft(detail) {
+    const prev = this.state.dossierDraft;
+    const next = cloneDossierDraft(detail);
+    if (prev && next && prev.rentalId === next.rentalId) {
+      next.floorPlanView = cloneFloorPlanView(prev.floorPlanView);
+    }
+    return next;
+  }
+
   ensureDossierDraft() {
     if (!this.state.detail) {
       this.state.dossierDraft = null;
@@ -629,6 +735,8 @@ class HrApp extends HTMLElement {
     }
     if (!this.state.dossierDraft || this.state.dossierDraft.rentalId !== this.state.detail.rental.id) {
       this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+    } else if (!this.state.dossierDraft.floorPlanView) {
+      this.state.dossierDraft.floorPlanView = emptyFloorPlanView();
     }
   }
 
@@ -678,7 +786,7 @@ class HrApp extends HTMLElement {
         inspectionDate: draft.inspectionDate,
         inspectionStatus: inspectionStatus({ inspectionStatus: draft.inspectionStatus }),
       });
-      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+      this.state.dossierDraft = this.adoptDossierDraft(this.state.detail);
       this.state.rentals = await api.rentals();
       if (this.state.boardLayout === "matrix") await this.loadMatrix();
     });
@@ -719,7 +827,9 @@ class HrApp extends HTMLElement {
     this.captureSearchCaret();
     this.captureDossierDraft();
     this.ensureDossierDraft();
+    document.body.classList.toggle("floor-plan-fullscreen", !!this.state.dossierDraft?.floorPlanView?.fullscreen);
     if (this.state.booting) {
+      document.body.classList.remove("floor-plan-fullscreen");
       this.innerHTML = `<div class="login-wrap"><div class="login-card boot-card">
         <div class="kicker">Inspection desk</div>
         <h1>House Reviewer</h1>
@@ -728,6 +838,7 @@ class HrApp extends HTMLElement {
       return;
     }
     if (!this.state.authed) {
+      document.body.classList.remove("floor-plan-fullscreen");
       this.innerHTML = `<div class="login-wrap"><form class="login-card" id="login-form">
         <div class="kicker">Inspection desk</div>
         <h1>House Reviewer</h1>
@@ -976,7 +1087,6 @@ class HrApp extends HTMLElement {
     const furniture = this.state.furniture || [];
     const selected = layout.placements.find((item) => item.id === (useDraft ? draft.selectedPlacementId : null)) || null;
     const calibrating = useDraft && !!draft.calibrating;
-    const points = useDraft ? (draft.calibrationPoints || []) : [];
     const palette = furniture.map((item) => `<button type="button" class="furniture-chip" data-add-furniture="${escapeHTML(item.id)}" ${this.disabledAttr()}>
       <strong>${escapeHTML(item.name)}</strong>
       <span>${item.widthM} × ${item.depthM} m</span>
@@ -990,21 +1100,43 @@ class HrApp extends HTMLElement {
         <span>${escapeHTML(item.name)}</span>
       </button>`;
     }).join("");
-    const cal = layout.calibration;
-    const line = cal ? `<line x1="${cal.x1 * 100}%" y1="${cal.y1 * 100}%" x2="${cal.x2 * 100}%" y2="${cal.y2 * 100}%"></line>` : (
-      points.length === 2 ? `<line x1="${points[0].x * 100}%" y1="${points[0].y * 100}%" x2="${points[1].x * 100}%" y2="${points[1].y * 100}%"></line>` : ""
-    );
+    const view = useDraft ? cloneFloorPlanView(draft.floorPlanView) : emptyFloorPlanView();
+    const scalePoints = visibleCalibrationPoints(layout, useDraft ? draft : null, calibrating);
     const storedNotice = saved.floorPlanStored && !inputUrl
       ? `<p class="notice">This floor plan is stored in the app. Upload or paste another image to replace it, or save a listing image URL.</p>`
       : "";
-    const stage = url ? `<div class="floor-plan-stage${calibrating ? " calibrating" : ""}" id="floor-plan-stage">
-      <img class="floor-plan-image" src="${escapeHTML(url)}" alt="Floor plan for ${escapeHTML(rental.address || rental.listingTitle || "this apartment")}" referrerpolicy="no-referrer" />
-      <svg class="floor-plan-scale" viewBox="0 0 100 100" preserveAspectRatio="none">${line}</svg>
-      ${blobs}
+    const stage = url ? `<div class="floor-plan-shell${view.fullscreen ? " fullscreen" : ""}" id="floor-plan-shell">
+      <div class="floor-plan-viewbar">
+        <button type="button" class="btn secondary" id="floor-plan-zoom-out" ${this.disabledAttr()}>Zoom out</button>
+        <button type="button" class="btn secondary" id="floor-plan-zoom-in" ${this.disabledAttr()}>Zoom in</button>
+        <button type="button" class="btn secondary" id="floor-plan-zoom-fit" ${this.disabledAttr()}>Fit</button>
+        <button type="button" class="btn secondary" id="floor-plan-fullscreen" ${this.disabledAttr()}>${view.fullscreen ? "Exit full screen" : "Full screen"}</button>
+      </div>
+      <div class="floor-plan-viewport${calibrating ? " calibrating" : ""}${view.zoom > 1 ? " zoomed" : ""}" id="floor-plan-viewport">
+        <div class="floor-plan-stage${calibrating ? " calibrating" : ""}" id="floor-plan-stage">
+          <img class="floor-plan-image" src="${escapeHTML(url)}" alt="Floor plan for ${escapeHTML(rental.address || rental.listingTitle || "this apartment")}" referrerpolicy="no-referrer" />
+          <svg class="floor-plan-scale${calibrating ? " interactive" : ""}" viewBox="0 0 100 100" preserveAspectRatio="none">${calibrationLineMarkup(scalePoints, calibrating)}</svg>
+          ${calibrationHandlesMarkup(scalePoints, calibrating)}
+          ${blobs}
+        </div>
+      </div>
+      <div class="floor-plan-toolbar">
+        <button type="button" class="btn secondary" id="floor-plan-calibrate" ${this.disabledAttr()}>${calibrating ? "Cancel scale" : "Set scale"}</button>
+        <label class="metric calibration-metres">Known length (m)
+          <input id="calibration-metres" type="number" min="0.1" max="100" step="0.1" value="${escapeHTML((useDraft ? draft.calibrationMetres : rental.floorPlanLayout?.calibration?.metres) || "")}" ${this.disabledAttr()} />
+        </label>
+        <button type="button" class="btn" id="floor-plan-apply-scale" ${this.disabledAttr()}>Apply scale</button>
+        <button type="button" class="btn secondary" id="floor-plan-rotate" ${this.disabledAttr() || !selected ? "disabled" : ""}>Rotate</button>
+        <button type="button" class="btn secondary" id="floor-plan-remove" ${this.disabledAttr() || !selected ? "disabled" : ""}>Remove piece</button>
+        <button type="button" class="btn copper" id="floor-plan-save" ${this.disabledAttr()}>Save floor plan</button>
+        ${this.loadingPillHTML("floor-plan")}
+      </div>
     </div>` : `<p class="notice">No floor plan is stored yet. Paste a listing image URL, upload a file, or paste a copied image.</p>`;
-    const scaleHint = layout.calibration
-      ? `Scale set from a ${layout.calibration.metres} m measurement.`
-      : "Scale is unknown. Draw a line on a wall you have measured, then enter that length in metres.";
+    const scaleHint = calibrating
+      ? "Drag along a measured wall to draw a horizontal or vertical line, then drag either end to fit."
+      : (layout.calibration
+        ? `Scale set from a ${layout.calibration.metres} m measurement.`
+        : "Scale is unknown. Draw a line along a wall you have measured, then drag either end to fit and enter that length in metres.");
     return this.dossierCard("floor-plan", "Floor plan", floorPlanSummary(saved, saved.floorPlanLayout), `
       <p class="meta">${scaleHint} Furniture sizes use width × depth.</p>
       <label class="metric">Floor plan image URL
@@ -1018,17 +1150,6 @@ class HrApp extends HTMLElement {
       </div>
       ${storedNotice}
       ${stage}
-      <div class="floor-plan-toolbar">
-        <button type="button" class="btn secondary" id="floor-plan-calibrate" ${this.disabledAttr()}>${calibrating ? "Cancel scale" : "Set scale"}</button>
-        <label class="metric calibration-metres">Known length (m)
-          <input id="calibration-metres" type="number" min="0.1" max="100" step="0.1" value="${escapeHTML((useDraft ? draft.calibrationMetres : rental.floorPlanLayout?.calibration?.metres) || "")}" ${this.disabledAttr()} />
-        </label>
-        <button type="button" class="btn" id="floor-plan-apply-scale" ${this.disabledAttr()}>Apply scale</button>
-        <button type="button" class="btn secondary" id="floor-plan-rotate" ${this.disabledAttr() || !selected ? "disabled" : ""}>Rotate</button>
-        <button type="button" class="btn secondary" id="floor-plan-remove" ${this.disabledAttr() || !selected ? "disabled" : ""}>Remove piece</button>
-        <button type="button" class="btn copper" id="floor-plan-save" ${this.disabledAttr()}>Save floor plan</button>
-        ${this.loadingPillHTML("floor-plan")}
-      </div>
       <div class="kicker">Household furniture</div>
       <div class="furniture-palette">${palette}</div>
       <form id="furniture-form" class="furniture-form grid">
@@ -1346,20 +1467,134 @@ class HrApp extends HTMLElement {
     });
   }
 
+  floorPlanView() {
+    const draft = this.floorPlanDraft();
+    if (!draft) return emptyFloorPlanView();
+    if (!draft.floorPlanView) draft.floorPlanView = emptyFloorPlanView();
+    return draft.floorPlanView;
+  }
+
+  clampFloorPlanPan() {
+    const view = this.floorPlanView();
+    const viewport = this.querySelector("#floor-plan-viewport");
+    const stage = this.querySelector("#floor-plan-stage");
+    if (!viewport || !stage) return;
+    const vw = viewport.clientWidth;
+    const vh = viewport.clientHeight;
+    const sw = stage.offsetWidth * view.zoom;
+    const sh = stage.offsetHeight * view.zoom;
+    if (sw <= vw + 0.5) view.panX = (vw - sw) / 2;
+    else view.panX = Math.min(0, Math.max(vw - sw, view.panX));
+    if (sh <= vh + 0.5) view.panY = (vh - sh) / 2;
+    else view.panY = Math.min(0, Math.max(vh - sh, view.panY));
+  }
+
+  applyFloorPlanView() {
+    const draft = this.floorPlanDraft();
+    const viewport = this.querySelector("#floor-plan-viewport");
+    const stage = this.querySelector("#floor-plan-stage");
+    const img = stage?.querySelector(".floor-plan-image");
+    const shell = this.querySelector("#floor-plan-shell");
+    if (!draft || !viewport || !stage) {
+      document.body.classList.remove("floor-plan-fullscreen");
+      return;
+    }
+    const view = this.floorPlanView();
+    view.zoom = clampFloorPlanZoom(view.zoom);
+    shell?.classList.toggle("fullscreen", !!view.fullscreen);
+    document.body.classList.toggle("floor-plan-fullscreen", !!view.fullscreen);
+    viewport.classList.toggle("zoomed", view.zoom > 1.01);
+    viewport.classList.toggle("calibrating", !!draft.calibrating);
+    if (img?.naturalWidth && !view.fullscreen) {
+      viewport.style.height = `${img.offsetHeight}px`;
+    } else {
+      viewport.style.height = "";
+    }
+    this.clampFloorPlanPan();
+    stage.style.transform = `translate(${view.panX}px, ${view.panY}px) scale(${view.zoom})`;
+    const fullscreenBtn = this.querySelector("#floor-plan-fullscreen");
+    if (fullscreenBtn) fullscreenBtn.textContent = view.fullscreen ? "Exit full screen" : "Full screen";
+  }
+
+  setFloorPlanZoom(nextZoom, origin) {
+    const view = this.floorPlanView();
+    const viewport = this.querySelector("#floor-plan-viewport");
+    if (!viewport) return;
+    const rect = viewport.getBoundingClientRect();
+    const mx = origin ? origin.x - rect.left : rect.width / 2;
+    const my = origin ? origin.y - rect.top : rect.height / 2;
+    const zoom = clampFloorPlanZoom(nextZoom);
+    const sx = (mx - view.panX) / view.zoom;
+    const sy = (my - view.panY) / view.zoom;
+    view.zoom = zoom;
+    view.panX = mx - sx * zoom;
+    view.panY = my - sy * zoom;
+    this.applyFloorPlanView();
+  }
+
+  fitFloorPlanView() {
+    const view = this.floorPlanView();
+    view.zoom = 1;
+    view.panX = 0;
+    view.panY = 0;
+    this.applyFloorPlanView();
+  }
+
+  setFloorPlanFullscreen(fullscreen) {
+    const view = this.floorPlanView();
+    view.fullscreen = !!fullscreen;
+    this.state.openDossierSections = [...new Set([...(this.state.openDossierSections || []), "floor-plan"])];
+    this.render();
+  }
+
   stagePoint(event, stage) {
-    const rect = stage.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
+    const img = stage.querySelector(".floor-plan-image") || stage;
+    const rect = img.getBoundingClientRect();
+    const width = rect.width || 1;
+    const height = rect.height || 1;
+    const x = (event.clientX - rect.left) / width;
+    const y = (event.clientY - rect.top) / height;
     return {
-      x: Math.max(0, Math.min(1, x)),
-      y: Math.max(0, Math.min(1, y)),
+      x: clampUnit(x),
+      y: clampUnit(y),
     };
+  }
+
+  paintCalibration(points) {
+    const stage = this.querySelector("#floor-plan-stage");
+    const svg = stage?.querySelector(".floor-plan-scale");
+    if (!stage || !svg) return;
+    svg.innerHTML = calibrationLineMarkup(points, true);
+    const handles = [...stage.querySelectorAll("[data-handle]")];
+    if (handles.length !== 2 && points?.length === 2) {
+      handles.forEach((handle) => handle.remove());
+      stage.insertAdjacentHTML("beforeend", calibrationHandlesMarkup(points, true));
+      return;
+    }
+    handles.forEach((handle) => {
+      const point = points?.[Number(handle.dataset.handle)];
+      if (!point) return;
+      handle.style.left = `${point.x * 100}%`;
+      handle.style.top = `${point.y * 100}%`;
+    });
   }
 
   bindFloorPlan() {
     const draft = this.floorPlanDraft();
     if (!draft) return;
     this.layoutFloorPlanBlobs();
+    this.applyFloorPlanView();
+    this.querySelector("#floor-plan-zoom-out")?.addEventListener("click", () => {
+      this.setFloorPlanZoom(this.floorPlanView().zoom / 1.25);
+    });
+    this.querySelector("#floor-plan-zoom-in")?.addEventListener("click", () => {
+      this.setFloorPlanZoom(this.floorPlanView().zoom * 1.25);
+    });
+    this.querySelector("#floor-plan-zoom-fit")?.addEventListener("click", () => this.fitFloorPlanView());
+    this.querySelector("#floor-plan-fullscreen")?.addEventListener("click", () => {
+      this.captureDossierDraft();
+      this.setFloorPlanFullscreen(!this.floorPlanView().fullscreen);
+    });
     this.querySelector("#floor-plan-url")?.addEventListener("input", (e) => {
       draft.floorPlanUrl = e.target.value.trim();
       this.syncSaveButton();
@@ -1383,7 +1618,20 @@ class HrApp extends HTMLElement {
     this.querySelector("#floor-plan-calibrate")?.addEventListener("click", () => {
       this.captureDossierDraft();
       draft.calibrating = !draft.calibrating;
-      draft.calibrationPoints = [];
+      if (draft.calibrating) {
+        const existing = draft.floorPlanLayout?.calibration;
+        if (existing) {
+          const snapped = snapExistingCalibration(existing);
+          draft.calibrationPoints = snapped.points;
+          draft.calibrationAxis = snapped.axis;
+        } else {
+          draft.calibrationPoints = [];
+          draft.calibrationAxis = null;
+        }
+      } else {
+        draft.calibrationPoints = [];
+        draft.calibrationAxis = null;
+      }
       this.state.openDossierSections = [...new Set([...(this.state.openDossierSections || []), "floor-plan"])];
       this.render();
     });
@@ -1393,8 +1641,8 @@ class HrApp extends HTMLElement {
       const points = draft.calibrationPoints || [];
       const existing = draft.floorPlanLayout?.calibration;
       const line = points.length === 2 ? points : (existing ? [{ x: existing.x1, y: existing.y1 }, { x: existing.x2, y: existing.y2 }] : []);
-      if (!(metres > 0) || line.length !== 2) {
-        this.state.error = "Draw a line on the plan and enter the measured length in metres.";
+      if (!(metres > 0) || line.length !== 2 || calibrationLineLength(line) < FLOOR_PLAN_MIN_LINE) {
+        this.state.error = "Draw a horizontal or vertical line on the plan and enter the measured length in metres.";
         this.render();
         return;
       }
@@ -1402,6 +1650,7 @@ class HrApp extends HTMLElement {
       draft.floorPlanLayout.calibration = { x1: line[0].x, y1: line[0].y, x2: line[1].x, y2: line[1].y, metres };
       draft.calibrating = false;
       draft.calibrationPoints = [];
+      draft.calibrationAxis = null;
       this.state.error = "";
       this.render();
     });
@@ -1453,46 +1702,192 @@ class HrApp extends HTMLElement {
         this.state.furniture = await api.furniture();
         if (this.state.selectedId) {
           this.state.detail = await api.rental(this.state.selectedId);
-          this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+          this.state.dossierDraft = this.adoptDossierDraft(this.state.detail);
         }
         this.state.openDossierSections = [...new Set([...(this.state.openDossierSections || []), "floor-plan"])];
       });
     }));
     const stage = this.querySelector("#floor-plan-stage");
-    if (!stage) return;
-    stage.addEventListener("click", (e) => {
-      if (!draft.calibrating) return;
-      if (e.target.closest("[data-placement]")) return;
-      const point = this.stagePoint(e, stage);
-      draft.calibrationPoints = [...(draft.calibrationPoints || []), point].slice(-2);
-      this.render();
-    });
-    stage.querySelectorAll("[data-placement]").forEach((blob) => {
-      blob.addEventListener("pointerdown", (e) => {
-        if (draft.calibrating || this.pendingBusy()) return;
+    const viewport = this.querySelector("#floor-plan-viewport");
+    if (!stage || !viewport) return;
+    this.bindFloorPlanViewport(draft, stage, viewport);
+  }
+
+  bindFloorPlanViewport(draft, stage, viewport) {
+    const pointers = new Map();
+    let gesture = null;
+
+    const pinchDistance = () => {
+      const pts = [...pointers.values()];
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    };
+    const pinchOrigin = () => {
+      const pts = [...pointers.values()];
+      return { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    };
+
+    const startGesture = (next) => {
+      gesture = next;
+    };
+
+    viewport.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      this.setFloorPlanZoom(this.floorPlanView().zoom * factor, { x: e.clientX, y: e.clientY });
+    }, { passive: false });
+
+    viewport.addEventListener("pointerdown", (e) => {
+      if (this.pendingBusy()) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { viewport.setPointerCapture(e.pointerId); } catch {}
+      if (pointers.size === 2) {
+        startGesture({
+          type: "pinch",
+          distance: pinchDistance() || 1,
+          zoom: this.floorPlanView().zoom,
+        });
+        return;
+      }
+      const handle = e.target.closest("[data-handle]");
+      if (handle && draft.calibrating) {
+        e.preventDefault();
+        startGesture({ type: "handle", index: Number(handle.dataset.handle) });
+        return;
+      }
+      if (e.target.closest(".floor-plan-scale-hit") && draft.calibrating && (draft.calibrationPoints || []).length === 2) {
+        e.preventDefault();
+        startGesture({
+          type: "slide",
+          origin: this.stagePoint(e, stage),
+          points: draft.calibrationPoints.map((point) => ({ ...point })),
+        });
+        return;
+      }
+      const blob = e.target.closest("[data-placement]");
+      if (blob && !draft.calibrating) {
         e.preventDefault();
         draft.selectedPlacementId = blob.dataset.placement;
         blob.classList.add("selected");
-        blob.setPointerCapture(e.pointerId);
-        const move = (ev) => {
-          const point = this.stagePoint(ev, stage);
-          const placement = (draft.floorPlanLayout?.placements || []).find((item) => item.id === blob.dataset.placement);
-          if (!placement) return;
-          placement.x = point.x;
-          placement.y = point.y;
-          blob.style.left = `${point.x * 100}%`;
-          blob.style.top = `${point.y * 100}%`;
-          this.syncSaveButton();
-        };
-        const up = () => {
-          blob.removeEventListener("pointermove", move);
-          blob.removeEventListener("pointerup", up);
-          this.render();
-        };
-        blob.addEventListener("pointermove", move);
-        blob.addEventListener("pointerup", up);
-      });
+        startGesture({ type: "furniture", id: blob.dataset.placement, blob });
+        return;
+      }
+      if (draft.calibrating && (draft.calibrationPoints || []).length !== 2) {
+        e.preventDefault();
+        const point = this.stagePoint(e, stage);
+        startGesture({ type: "draw", start: point });
+        draft.calibrationPoints = [point, point];
+        this.paintCalibration(draft.calibrationPoints);
+        return;
+      }
+      if (draft.calibrating && this.floorPlanView().zoom <= 1.01 && !this.floorPlanView().fullscreen) {
+        e.preventDefault();
+        const point = this.stagePoint(e, stage);
+        startGesture({ type: "draw", start: point });
+        draft.calibrationPoints = [point, point];
+        draft.calibrationAxis = null;
+        this.paintCalibration(draft.calibrationPoints);
+        return;
+      }
+      if (this.floorPlanView().zoom > 1.01 || this.floorPlanView().fullscreen) {
+        e.preventDefault();
+        startGesture({
+          type: "pan",
+          x: e.clientX,
+          y: e.clientY,
+          panX: this.floorPlanView().panX,
+          panY: this.floorPlanView().panY,
+        });
+      }
     });
+
+    viewport.addEventListener("pointermove", (e) => {
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!gesture) return;
+      if (gesture.type === "pinch" && pointers.size >= 2) {
+        const distance = pinchDistance();
+        if (distance > 0) this.setFloorPlanZoom(gesture.zoom * (distance / gesture.distance), pinchOrigin());
+        return;
+      }
+      if (gesture.type === "pan") {
+        const view = this.floorPlanView();
+        view.panX = gesture.panX + (e.clientX - gesture.x);
+        view.panY = gesture.panY + (e.clientY - gesture.y);
+        this.applyFloorPlanView();
+        return;
+      }
+      if (gesture.type === "furniture") {
+        const point = this.stagePoint(e, stage);
+        const placement = (draft.floorPlanLayout?.placements || []).find((item) => item.id === gesture.id);
+        if (!placement) return;
+        placement.x = point.x;
+        placement.y = point.y;
+        gesture.blob.style.left = `${point.x * 100}%`;
+        gesture.blob.style.top = `${point.y * 100}%`;
+        this.syncSaveButton();
+        return;
+      }
+      if (gesture.type === "draw") {
+        const snapped = snapDrawnCalibration(gesture.start, this.stagePoint(e, stage));
+        draft.calibrationAxis = snapped.axis;
+        draft.calibrationPoints = snapped.points;
+        this.paintCalibration(snapped.points);
+        return;
+      }
+      if (gesture.type === "handle") {
+        const point = this.stagePoint(e, stage);
+        const points = (draft.calibrationPoints || []).map((item) => ({ ...item }));
+        if (points.length !== 2) return;
+        const axis = draft.calibrationAxis || calibrationAxisForPoints(points[0], points[1]);
+        draft.calibrationAxis = axis;
+        if (axis === "h") points[gesture.index] = { x: point.x, y: points[1 - gesture.index].y };
+        else points[gesture.index] = { x: points[1 - gesture.index].x, y: point.y };
+        draft.calibrationPoints = points;
+        this.paintCalibration(points);
+        return;
+      }
+      if (gesture.type === "slide") {
+        const point = this.stagePoint(e, stage);
+        let dx = point.x - gesture.origin.x;
+        let dy = point.y - gesture.origin.y;
+        const xs = gesture.points.map((item) => item.x);
+        const ys = gesture.points.map((item) => item.y);
+        dx = Math.max(-Math.min(...xs), Math.min(1 - Math.max(...xs), dx));
+        dy = Math.max(-Math.min(...ys), Math.min(1 - Math.max(...ys), dy));
+        draft.calibrationPoints = gesture.points.map((item) => ({ x: item.x + dx, y: item.y + dy }));
+        this.paintCalibration(draft.calibrationPoints);
+      }
+    });
+
+    const endPointer = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2 && gesture?.type === "pinch") gesture = pointers.size === 1 ? { type: "pan", x: [...pointers.values()][0].x, y: [...pointers.values()][0].y, panX: this.floorPlanView().panX, panY: this.floorPlanView().panY } : null;
+      if (pointers.size > 0) return;
+      if (!gesture) return;
+      const ended = gesture;
+      gesture = null;
+      if (ended.type === "draw") {
+        if (calibrationLineLength(draft.calibrationPoints) < FLOOR_PLAN_MIN_LINE) {
+          const existing = draft.floorPlanLayout?.calibration;
+          if (existing) {
+            const snapped = snapExistingCalibration(existing);
+            draft.calibrationPoints = snapped.points;
+            draft.calibrationAxis = snapped.axis;
+          } else {
+            draft.calibrationPoints = [];
+            draft.calibrationAxis = null;
+          }
+        }
+        this.render();
+        return;
+      }
+      if (ended.type === "handle" || ended.type === "slide" || ended.type === "furniture") {
+        this.render();
+      }
+    };
+
+    viewport.addEventListener("pointerup", endPointer);
+    viewport.addEventListener("pointercancel", endPointer);
   }
 
   async saveFloorPlan() {
@@ -1505,7 +1900,7 @@ class HrApp extends HTMLElement {
         floorPlanUrl: draft.floorPlanUrl || "",
         floorPlanLayout: cloneFloorPlanLayout(draft.floorPlanLayout),
       });
-      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+      this.state.dossierDraft = this.adoptDossierDraft(this.state.detail);
       this.state.openDossierSections = [...new Set([...(this.state.openDossierSections || []), "floor-plan"])];
       this.state.rentals = await api.rentals();
     });
@@ -1523,7 +1918,7 @@ class HrApp extends HTMLElement {
           floorPlanLayout: cloneFloorPlanLayout(draft.floorPlanLayout),
         });
       }
-      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+      this.state.dossierDraft = this.adoptDossierDraft(this.state.detail);
       this.state.openDossierSections = [...new Set([...(this.state.openDossierSections || []), "floor-plan"])];
       this.state.rentals = await api.rentals();
     });
@@ -1539,7 +1934,7 @@ class HrApp extends HTMLElement {
         floorPlanUrl: "",
         floorPlanLayout: cloneFloorPlanLayout(draft?.floorPlanLayout || this.state.detail.rental.floorPlanLayout),
       });
-      this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+      this.state.dossierDraft = this.adoptDossierDraft(this.state.detail);
       this.state.openDossierSections = [...new Set([...(this.state.openDossierSections || []), "floor-plan"])];
       this.state.rentals = await api.rentals();
     });
@@ -1591,7 +1986,12 @@ class HrApp extends HTMLElement {
     });
     this.querySelectorAll("img.listing-photo").forEach((img) => img.addEventListener("error", () => img.remove()));
     this.querySelectorAll("img.floor-plan-image").forEach((img) => {
-      img.addEventListener("load", () => this.layoutFloorPlanBlobs());
+      const sync = () => {
+        this.layoutFloorPlanBlobs();
+        this.applyFloorPlanView();
+      };
+      img.addEventListener("load", sync);
+      if (img.complete && img.naturalWidth) sync();
       img.addEventListener("error", () => {
         img.replaceWith(Object.assign(document.createElement("p"), { className: "notice", textContent: "The floor plan image could not be loaded." }));
       });
@@ -1642,7 +2042,7 @@ class HrApp extends HTMLElement {
       const text = new FormData(e.target).get("pastedText");
       await this.withPending("paste", "Extracting listing", async () => {
         this.state.detail = await api.paste(this.state.selectedId, text);
-        this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+        this.state.dossierDraft = this.adoptDossierDraft(this.state.detail);
         await this.refresh();
       });
     });
@@ -1666,7 +2066,7 @@ class HrApp extends HTMLElement {
       if (this.isDossierDirty()) return;
       await this.withPending("process-one", "Scoring apartment", async () => {
         this.state.detail = await api.processOne(this.state.selectedId);
-        this.state.dossierDraft = cloneDossierDraft(this.state.detail);
+        this.state.dossierDraft = this.adoptDossierDraft(this.state.detail);
         await this.refresh();
       });
     });
@@ -1710,6 +2110,10 @@ class HrApp extends HTMLElement {
         const open = (this.state.openDossierSections || []).filter((sectionId) => sectionId !== id);
         if (card.open) open.push(id);
         this.state.openDossierSections = open;
+        if (id === "floor-plan" && card.open) {
+          this.layoutFloorPlanBlobs();
+          this.applyFloorPlanView();
+        }
       });
     });
     this.querySelectorAll("[data-compare]").forEach((btn) => btn.addEventListener("click", () => {
